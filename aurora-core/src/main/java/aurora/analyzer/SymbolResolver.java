@@ -1,6 +1,5 @@
 package aurora.analyzer;
 
-import aurora.analyzer.ModuleResolver;
 import aurora.parser.tree.*;
 import aurora.parser.tree.decls.*;
 import aurora.parser.tree.expr.AccessExpr;

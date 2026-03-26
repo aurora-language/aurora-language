@@ -123,7 +123,7 @@ public class Compiler implements NodeVisitor<Void> {
 
         visitProgram(program);
         if (chunk.count == 0 || chunk.code[chunk.count - 1] != OpCode.HALT.ordinal()) {
-            chunk.write(OpCode.HALT.ordinal(), 0, 0);
+            chunk.write(OpCode.HALT, 0, 0);
         }
         return chunk;
     }
@@ -200,42 +200,40 @@ public class Compiler implements NodeVisitor<Void> {
         throw new UnsupportedOperationException("Statement type not supported: " + stmt.getClass().getSimpleName());
     }
 
-    // ... (existing methods) ...
-
     @Override
     public Void visitFieldDecl(FieldDecl decl) {
         if (decl.init != null) {
             visitExpr(decl.init);
         } else {
             int noneIndex = chunk.addConstant(null);
-            chunk.write(OpCode.LOAD_CONST.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.LOAD_CONST, decl.loc.line(), decl.loc.column());
             chunk.write(noneIndex, decl.loc.line(), decl.loc.column());
         }
 
         if (scopeDepth > 0) {
             addLocal(decl.name);
             int localIdx = resolveLocal(decl.name);
-            chunk.write(OpCode.SET_LOCAL.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.SET_LOCAL, decl.loc.line(), decl.loc.column());
             chunk.write(localIdx, decl.loc.line(), decl.loc.column());
             // In Aurora, val/var declarations are statements and don't leave a value on
             // stack?
             // Usually yes. Compiler should pop it.
-            chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
         } else {
             String fullName = fqn(decl.name);
             int nameIndex = chunk.addConstant(fullName);
-            chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
             chunk.write(nameIndex, decl.loc.line(), decl.loc.column());
-            chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
 
             if (!fullName.equals(decl.name)) {
                 int simpleNameIndex = chunk.addConstant(decl.name);
                 // Load from global fullName and set to simpleName
-                chunk.write(OpCode.GET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+                chunk.write(OpCode.GET_GLOBAL, decl.loc.line(), decl.loc.column());
                 chunk.write(nameIndex, decl.loc.line(), decl.loc.column());
-                chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+                chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
                 chunk.write(simpleNameIndex, decl.loc.line(), decl.loc.column());
-                chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+                chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
             }
         }
 
@@ -247,7 +245,7 @@ public class Compiler implements NodeVisitor<Void> {
         visitExpr(stmt.expr);
         // Special case: some expressions might not leave value on stack? No, all
         // should.
-        chunk.write(OpCode.POP.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.POP, stmt.loc.line(), stmt.loc.column());
         return null;
     }
 
@@ -268,7 +266,7 @@ public class Compiler implements NodeVisitor<Void> {
     private void endScope(int line) {
         scopeDepth--;
         while (!locals.isEmpty() && locals.getLast().depth > scopeDepth) {
-            chunk.write(OpCode.POP.ordinal(), line, 0);
+            chunk.write(OpCode.POP, line, 0);
             locals.removeLast();
         }
     }
@@ -292,13 +290,13 @@ public class Compiler implements NodeVisitor<Void> {
 
         // 1. Main If
         visitExpr(stmt.condition);
-        chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.JUMP_IF_FALSE, stmt.loc.line(), stmt.loc.column());
         int jumpToNextBranchIndex = chunk.count;
         chunk.write(0, stmt.loc.line(), stmt.loc.column()); // Placeholder
 
         visitBlockStmt(stmt.thenBlock);
 
-        chunk.write(OpCode.JUMP.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.JUMP, stmt.loc.line(), stmt.loc.column());
         jumpsToEnd.add(chunk.count);
         chunk.write(0, stmt.loc.line(), stmt.loc.column()); // Placeholder
 
@@ -309,13 +307,13 @@ public class Compiler implements NodeVisitor<Void> {
         if (stmt.elseIfs != null) {
             for (IfStmt.ElseIf elseIf : stmt.elseIfs) {
                 visitExpr(elseIf.condition);
-                chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), elseIf.loc.line(), elseIf.loc.column());
+                chunk.write(OpCode.JUMP_IF_FALSE, elseIf.loc.line(), elseIf.loc.column());
                 jumpToNextBranchIndex = chunk.count;
                 chunk.write(0, elseIf.loc.line(), elseIf.loc.column()); // Placeholder
 
                 visitBlockStmt(elseIf.block);
 
-                chunk.write(OpCode.JUMP.ordinal(), elseIf.loc.line(), elseIf.loc.column());
+                chunk.write(OpCode.JUMP, elseIf.loc.line(), elseIf.loc.column());
                 jumpsToEnd.add(chunk.count);
                 chunk.write(0, elseIf.loc.line(), elseIf.loc.column()); // Placeholder
 
@@ -391,9 +389,9 @@ public class Compiler implements NodeVisitor<Void> {
         String tempName = "$match_" + chunk.count;
         addLocal(tempName);
         int tempIdx = resolveLocal(tempName);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, 0);
+        chunk.write(OpCode.SET_LOCAL, line, 0);
         chunk.write(tempIdx, line, 0);
-        chunk.write(OpCode.POP.ordinal(), line, 0);
+        chunk.write(OpCode.POP, line, 0);
 
         List<Integer> jumpsToEnd = new ArrayList<>();
 
@@ -401,41 +399,41 @@ public class Compiler implements NodeVisitor<Void> {
             compilePatternMatch(mCase.pattern, tempIdx, mCase.loc.line());
 
             if (mCase.guard != null) {
-                chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), mCase.loc.line(), mCase.loc.column());
+                chunk.write(OpCode.JUMP_IF_FALSE, mCase.loc.line(), mCase.loc.column());
                 int jumpIfPatternFalse = chunk.count;
                 chunk.write(0, mCase.loc.line(), mCase.loc.column());
 
                 visitExpr(mCase.guard);
 
-                chunk.write(OpCode.JUMP.ordinal(), mCase.loc.line(), mCase.loc.column());
+                chunk.write(OpCode.JUMP, mCase.loc.line(), mCase.loc.column());
                 int jumpGuardEnd = chunk.count;
                 chunk.write(0, mCase.loc.line(), mCase.loc.column());
 
                 chunk.code[jumpIfPatternFalse] = chunk.count;
-                chunk.write(OpCode.FALSE.ordinal(), mCase.loc.line(), mCase.loc.column());
+                chunk.write(OpCode.FALSE, mCase.loc.line(), mCase.loc.column());
 
                 chunk.code[jumpGuardEnd] = chunk.count;
             }
 
-            chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), mCase.loc.line(), mCase.loc.column());
+            chunk.write(OpCode.JUMP_IF_FALSE, mCase.loc.line(), mCase.loc.column());
             int jumpToNextCase = chunk.count;
             chunk.write(0, mCase.loc.line(), mCase.loc.column());
 
             beginScope();
             if (mCase.pattern instanceof MatchStmt.IdentifierPattern idPat) {
-                chunk.write(OpCode.GET_LOCAL.ordinal(), mCase.loc.line(), mCase.loc.column());
+                chunk.write(OpCode.GET_LOCAL, mCase.loc.line(), mCase.loc.column());
                 chunk.write(tempIdx, mCase.loc.line(), mCase.loc.column());
                 addLocal(idPat.name);
                 int bindIdx = resolveLocal(idPat.name);
-                chunk.write(OpCode.SET_LOCAL.ordinal(), mCase.loc.line(), mCase.loc.column());
+                chunk.write(OpCode.SET_LOCAL, mCase.loc.line(), mCase.loc.column());
                 chunk.write(bindIdx, mCase.loc.line(), mCase.loc.column());
-                chunk.write(OpCode.POP.ordinal(), mCase.loc.line(), mCase.loc.column());
+                chunk.write(OpCode.POP, mCase.loc.line(), mCase.loc.column());
             }
 
             if (mCase.body instanceof Expr exprBody) {
                 visitExpr(exprBody);
                 if (!isExpr) {
-                    chunk.write(OpCode.POP.ordinal(), mCase.loc.line(), mCase.loc.column());
+                    chunk.write(OpCode.POP, mCase.loc.line(), mCase.loc.column());
                 }
             } else if (mCase.body instanceof Statement stmtBody) {
                 visitStatement(stmtBody);
@@ -445,14 +443,14 @@ public class Compiler implements NodeVisitor<Void> {
                     // Assuming body puts a value on stack if it's an expr. For now, push null if
                     // it's a stmt.
                     int noneIndex = chunk.addConstant(null);
-                    chunk.write(OpCode.LOAD_CONST.ordinal(), mCase.loc.line(), mCase.loc.column());
+                    chunk.write(OpCode.LOAD_CONST, mCase.loc.line(), mCase.loc.column());
                     chunk.write(noneIndex, mCase.loc.line(), mCase.loc.column());
                 }
             }
 
             endScope(mCase.loc.line());
 
-            chunk.write(OpCode.JUMP.ordinal(), mCase.loc.line(), mCase.loc.column());
+            chunk.write(OpCode.JUMP, mCase.loc.line(), mCase.loc.column());
             jumpsToEnd.add(chunk.count);
             chunk.write(0, mCase.loc.line(), mCase.loc.column());
 
@@ -462,7 +460,7 @@ public class Compiler implements NodeVisitor<Void> {
         // If no case matched and it's an expression, push null
         if (isExpr) {
             int noneIndex = chunk.addConstant(null);
-            chunk.write(OpCode.LOAD_CONST.ordinal(), line, 0);
+            chunk.write(OpCode.LOAD_CONST, line, 0);
             chunk.write(noneIndex, line, 0);
         }
 
@@ -475,15 +473,15 @@ public class Compiler implements NodeVisitor<Void> {
 
     private void compilePatternMatch(MatchStmt.Pattern pattern, int tempIdx, int line) {
         if (pattern instanceof MatchStmt.DefaultPattern || pattern instanceof MatchStmt.IdentifierPattern) {
-            chunk.write(OpCode.TRUE.ordinal(), line, 0);
+            chunk.write(OpCode.TRUE, line, 0);
         } else if (pattern instanceof MatchStmt.LiteralPattern litPat) {
-            chunk.write(OpCode.GET_LOCAL.ordinal(), line, 0);
+            chunk.write(OpCode.GET_LOCAL, line, 0);
             chunk.write(tempIdx, line, 0);
             visitExpr(litPat.literal);
-            chunk.write(OpCode.EQUAL.ordinal(), line, 0);
+            chunk.write(OpCode.EQUAL, line, 0);
         } else if (pattern instanceof MatchStmt.MultiPattern multiPat) {
             if (multiPat.patterns.isEmpty()) {
-                chunk.write(OpCode.FALSE.ordinal(), line, 0);
+                chunk.write(OpCode.FALSE, line, 0);
                 return;
             }
             List<Integer> jumpsToTrue = new ArrayList<>();
@@ -493,12 +491,12 @@ public class Compiler implements NodeVisitor<Void> {
 
                 if (i < multiPat.patterns.size() - 1) {
                     // if subPat matched (true), jump to the end of the OR chain
-                    chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), line, 0);
+                    chunk.write(OpCode.JUMP_IF_FALSE, line, 0);
                     int jumpToNext = chunk.count;
                     chunk.write(0, line, 0);
 
-                    chunk.write(OpCode.TRUE.ordinal(), line, 0);
-                    chunk.write(OpCode.JUMP.ordinal(), line, 0);
+                    chunk.write(OpCode.TRUE, line, 0);
+                    chunk.write(OpCode.JUMP, line, 0);
                     jumpsToTrue.add(chunk.count);
                     chunk.write(0, line, 0);
 
@@ -509,39 +507,39 @@ public class Compiler implements NodeVisitor<Void> {
                 chunk.code[jump] = chunk.count;
             }
         } else if (pattern instanceof MatchStmt.RangePattern rangePat) {
-            chunk.write(OpCode.GET_LOCAL.ordinal(), line, 0);
+            chunk.write(OpCode.GET_LOCAL, line, 0);
             chunk.write(tempIdx, line, 0);
             visitExpr(rangePat.start);
-            chunk.write(OpCode.GREATER_EQUAL.ordinal(), line, 0);
+            chunk.write(OpCode.GREATER_EQUAL, line, 0);
 
-            chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), line, 0);
+            chunk.write(OpCode.JUMP_IF_FALSE, line, 0);
             int jumpIfFalse = chunk.count;
             chunk.write(0, line, 0);
 
-            chunk.write(OpCode.GET_LOCAL.ordinal(), line, 0);
+            chunk.write(OpCode.GET_LOCAL, line, 0);
             chunk.write(tempIdx, line, 0);
             visitExpr(rangePat.end);
             if (rangePat.inclusive) {
-                chunk.write(OpCode.LESS_EQUAL.ordinal(), line, 0);
+                chunk.write(OpCode.LESS_EQUAL, line, 0);
             } else {
-                chunk.write(OpCode.LESS.ordinal(), line, 0);
+                chunk.write(OpCode.LESS, line, 0);
             }
 
-            chunk.write(OpCode.JUMP.ordinal(), line, 0);
+            chunk.write(OpCode.JUMP, line, 0);
             int jumpToEnd = chunk.count;
             chunk.write(0, line, 0);
 
             chunk.code[jumpIfFalse] = chunk.count;
-            chunk.write(OpCode.FALSE.ordinal(), line, 0);
+            chunk.write(OpCode.FALSE, line, 0);
 
             chunk.code[jumpToEnd] = chunk.count;
         } else if (pattern instanceof MatchStmt.IsPattern isPat) {
-            chunk.write(OpCode.GET_LOCAL.ordinal(), line, 0);
+            chunk.write(OpCode.GET_LOCAL, line, 0);
             chunk.write(tempIdx, line, 0);
             int nameIndex = chunk.addConstant(isPat.type.name);
-            chunk.write(OpCode.GET_GLOBAL.ordinal(), line, 0);
+            chunk.write(OpCode.GET_GLOBAL, line, 0);
             chunk.write(nameIndex, line, 0);
-            chunk.write(OpCode.IS.ordinal(), line, 0);
+            chunk.write(OpCode.IS, line, 0);
         } else {
             throw new UnsupportedOperationException("Unsupported pattern: " + pattern.getClass().getSimpleName());
         }
@@ -552,10 +550,10 @@ public class Compiler implements NodeVisitor<Void> {
         visitExpr(expr.operand);
         switch (expr.op) {
             case NOT:
-                chunk.write(OpCode.NOT.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.NOT, expr.loc.line(), expr.loc.column());
                 break;
             case NEGATE:
-                chunk.write(OpCode.NEG.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.NEG, expr.loc.line(), expr.loc.column());
                 break;
             case NONNULL:
                 // TODO: Implement non-null assertion runtime check
@@ -577,10 +575,10 @@ public class Compiler implements NodeVisitor<Void> {
         String name = expr.type.name;
 
         int nameIndex = chunk.addConstant(name);
-        chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
         chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
 
-        chunk.write(OpCode.AS.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.AS, expr.loc.line(), expr.loc.column());
         return null;
     }
 
@@ -597,10 +595,10 @@ public class Compiler implements NodeVisitor<Void> {
         String name = expr.type.name;
 
         int nameIndex = chunk.addConstant(name);
-        chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
         chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
 
-        chunk.write(OpCode.IS.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.IS, expr.loc.line(), expr.loc.column());
         return null;
     }
 
@@ -625,10 +623,10 @@ public class Compiler implements NodeVisitor<Void> {
                 break;
             case BOOL:
                 if (Boolean.parseBoolean((String) expr.value) || "true".equals(expr.value)) {
-                    chunk.write(OpCode.TRUE.ordinal(), expr.loc.line(), expr.loc.column());
+                    chunk.write(OpCode.TRUE, expr.loc.line(), expr.loc.column());
                     return null;
                 } else {
-                    chunk.write(OpCode.FALSE.ordinal(), expr.loc.line(), expr.loc.column());
+                    chunk.write(OpCode.FALSE, expr.loc.line(), expr.loc.column());
                     return null;
                 }
             case NULL:
@@ -637,7 +635,7 @@ public class Compiler implements NodeVisitor<Void> {
             default:
                 throw new UnsupportedOperationException("Literal type not supported: " + expr.type);
         }
-        chunk.write(OpCode.LOAD_CONST.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.LOAD_CONST, expr.loc.line(), expr.loc.column());
         chunk.write(index, expr.loc.line(), expr.loc.column());
         return null;
     }
@@ -660,20 +658,20 @@ public class Compiler implements NodeVisitor<Void> {
                     if (expr.op != BinaryOperator.ASSIGN) {
                         // Compound assignment: target = target OP right
                         if (localIdx != -1) {
-                            chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+                            chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
                             chunk.write(localIdx, expr.loc.line(), expr.loc.column());
                         } else {
                             int nameIdx = chunk.addConstant(access.member);
-                            chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+                            chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
                             chunk.write(nameIdx, expr.loc.line(), expr.loc.column());
                         }
                         visitExpr(expr.right);
-                        int op = switch (expr.op) {
-                            case PLUS_ASSIGN -> OpCode.ADD.ordinal();
-                            case MINUS_ASSIGN -> OpCode.SUB.ordinal();
-                            case STAR_ASSIGN -> OpCode.MUL.ordinal();
-                            case SLASH_ASSIGN -> OpCode.DIV.ordinal();
-                            case PERCENT_ASSIGN -> OpCode.MOD.ordinal();
+                        OpCode op = switch (expr.op) {
+                            case PLUS_ASSIGN -> OpCode.ADD;
+                            case MINUS_ASSIGN -> OpCode.SUB;
+                            case STAR_ASSIGN -> OpCode.MUL;
+                            case SLASH_ASSIGN -> OpCode.DIV;
+                            case PERCENT_ASSIGN -> OpCode.MOD;
                             default -> throw new IllegalStateException("Unexpected assignment operator: " + expr.op);
                         };
                         chunk.write(op, expr.loc.line(), expr.loc.column());
@@ -682,11 +680,11 @@ public class Compiler implements NodeVisitor<Void> {
                     }
 
                     if (localIdx != -1) {
-                        chunk.write(OpCode.SET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+                        chunk.write(OpCode.SET_LOCAL, expr.loc.line(), expr.loc.column());
                         chunk.write(localIdx, expr.loc.line(), expr.loc.column());
                     } else {
                         int nameIdx = chunk.addConstant(access.member);
-                        chunk.write(OpCode.SET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+                        chunk.write(OpCode.SET_GLOBAL, expr.loc.line(), expr.loc.column());
                         chunk.write(nameIdx, expr.loc.line(), expr.loc.column());
                     }
                     return null;
@@ -698,12 +696,12 @@ public class Compiler implements NodeVisitor<Void> {
                         }
 
                         // Push 'self' for super property access
-                        chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+                        chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
                         chunk.write(0, expr.loc.line(), expr.loc.column());
 
                         visitExpr(expr.right);
                         int nameIdx = chunk.addConstant(access.member);
-                        chunk.write(OpCode.SUPER_SET_PROPERTY.ordinal(), expr.loc.line(), expr.loc.column());
+                        chunk.write(OpCode.SUPER_SET_PROPERTY, expr.loc.line(), expr.loc.column());
                         chunk.write(nameIdx, expr.loc.line(), expr.loc.column());
                         return null;
                     }
@@ -713,7 +711,7 @@ public class Compiler implements NodeVisitor<Void> {
                     }
                     visitExpr(expr.right);
                     int nameIdx = chunk.addConstant(access.member);
-                    chunk.write(OpCode.SET_PROPERTY.ordinal(), expr.loc.line(), expr.loc.column());
+                    chunk.write(OpCode.SET_PROPERTY, expr.loc.line(), expr.loc.column());
                     chunk.write(nameIdx, expr.loc.line(), expr.loc.column());
                     return null;
                 }
@@ -724,7 +722,7 @@ public class Compiler implements NodeVisitor<Void> {
                 visitExpr(indexExpr.object);
                 visitExpr(indexExpr.index);
                 visitExpr(expr.right);
-                chunk.write(OpCode.SET_INDEX.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.SET_INDEX, expr.loc.line(), expr.loc.column());
                 return null;
             }
             throw new UnsupportedOperationException("Invalid assignment target.");
@@ -732,18 +730,18 @@ public class Compiler implements NodeVisitor<Void> {
 
         if (expr.op == BinaryOperator.AND) {
             visitExpr(expr.left);
-            chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.JUMP_IF_FALSE, expr.loc.line(), expr.loc.column());
             int jumpToElse = chunk.count;
             chunk.write(0, expr.loc.line(), expr.loc.column());
 
             visitExpr(expr.right);
-            chunk.write(OpCode.JUMP.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.JUMP, expr.loc.line(), expr.loc.column());
             int jumpToEnd = chunk.count;
             chunk.write(0, expr.loc.line(), expr.loc.column());
 
             // Else: left was false. Push false.
             chunk.code[jumpToElse] = chunk.count;
-            chunk.write(OpCode.FALSE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.FALSE, expr.loc.line(), expr.loc.column());
 
             chunk.code[jumpToEnd] = chunk.count;
             return null;
@@ -751,13 +749,13 @@ public class Compiler implements NodeVisitor<Void> {
 
         if (expr.op == BinaryOperator.OR) {
             visitExpr(expr.left);
-            chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.JUMP_IF_FALSE, expr.loc.line(), expr.loc.column());
             int jumpToElse = chunk.count;
             chunk.write(0, expr.loc.line(), expr.loc.column());
 
             // Left was true. Push true.
-            chunk.write(OpCode.TRUE.ordinal(), expr.loc.line(), expr.loc.column());
-            chunk.write(OpCode.JUMP.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.TRUE, expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.JUMP, expr.loc.line(), expr.loc.column());
             int jumpToEnd = chunk.count;
             chunk.write(0, expr.loc.line(), expr.loc.column());
 
@@ -775,7 +773,7 @@ public class Compiler implements NodeVisitor<Void> {
             visitExpr(expr.left);
 
             int methodNameIndex = chunk.addConstant("check");
-            chunk.write(OpCode.INVOKE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.INVOKE, expr.loc.line(), expr.loc.column());
             chunk.write(methodNameIndex, expr.loc.line(), expr.loc.column());
             chunk.write(1, expr.loc.line(), expr.loc.column()); // 1 argument
             return null;
@@ -784,18 +782,18 @@ public class Compiler implements NodeVisitor<Void> {
         visitExpr(expr.left);
         visitExpr(expr.right);
 
-        int op = switch (expr.op) {
-            case ADD -> OpCode.ADD.ordinal();
-            case SUB -> OpCode.SUB.ordinal();
-            case MUL -> OpCode.MUL.ordinal();
-            case DIV -> OpCode.DIV.ordinal();
-            case MOD -> OpCode.MOD.ordinal();
-            case EQ -> OpCode.EQUAL.ordinal();
-            case NEQ -> OpCode.NOT_EQUAL.ordinal();
-            case GT -> OpCode.GREATER.ordinal();
-            case GE -> OpCode.GREATER_EQUAL.ordinal();
-            case LT -> OpCode.LESS.ordinal();
-            case LE -> OpCode.LESS_EQUAL.ordinal();
+        OpCode op = switch (expr.op) {
+            case ADD -> OpCode.ADD;
+            case SUB -> OpCode.SUB;
+            case MUL -> OpCode.MUL;
+            case DIV -> OpCode.DIV;
+            case MOD -> OpCode.MOD;
+            case EQ -> OpCode.EQUAL;
+            case NEQ -> OpCode.NOT_EQUAL;
+            case GT -> OpCode.GREATER;
+            case GE -> OpCode.GREATER_EQUAL;
+            case LT -> OpCode.LESS;
+            case LE -> OpCode.LESS_EQUAL;
             default -> throw new UnsupportedOperationException("Binary operator not supported: " + expr.op);
         };
         chunk.write(op, expr.loc.line(), expr.loc.column());
@@ -807,7 +805,7 @@ public class Compiler implements NodeVisitor<Void> {
         for (Expr element : expr.elements) {
             visitExpr(element);
         }
-        chunk.write(OpCode.NEW_ARRAY.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.NEW_ARRAY, expr.loc.line(), expr.loc.column());
         chunk.write(expr.elements.size(), expr.loc.line(), expr.loc.column());
         return null;
     }
@@ -816,7 +814,7 @@ public class Compiler implements NodeVisitor<Void> {
     public Void visitIndexExpr(IndexExpr expr) {
         visitExpr(expr.object);
         visitExpr(expr.index);
-        chunk.write(OpCode.GET_INDEX.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.GET_INDEX, expr.loc.line(), expr.loc.column());
         return null;
     }
 
@@ -825,7 +823,7 @@ public class Compiler implements NodeVisitor<Void> {
         if (expr.callee instanceof AccessExpr access && access.object instanceof SuperExpr) {
             // Super call: super.method(args)
             // Push 'self'
-            chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
             chunk.write(0, expr.loc.line(), expr.loc.column());
 
             for (CallExpr.Argument arg : expr.arguments) {
@@ -833,14 +831,14 @@ public class Compiler implements NodeVisitor<Void> {
             }
 
             int nameIndex = chunk.addConstant(access.member);
-            chunk.write(OpCode.SUPER_INVOKE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.SUPER_INVOKE, expr.loc.line(), expr.loc.column());
             chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
             chunk.write(expr.arguments.size(), expr.loc.line(), expr.loc.column());
             return null;
         } else if (expr.callee instanceof SuperExpr) {
             // Super constructor call: super(args)
             // Push 'self'
-            chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
             chunk.write(0, expr.loc.line(), expr.loc.column());
 
             for (CallExpr.Argument arg : expr.arguments) {
@@ -848,7 +846,7 @@ public class Compiler implements NodeVisitor<Void> {
             }
 
             int nameIndex = chunk.addConstant("<init>");
-            chunk.write(OpCode.SUPER_INVOKE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.SUPER_INVOKE, expr.loc.line(), expr.loc.column());
             chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
             chunk.write(expr.arguments.size(), expr.loc.line(), expr.loc.column());
             return null;
@@ -864,14 +862,14 @@ public class Compiler implements NodeVisitor<Void> {
             if (decl instanceof ClassDecl || decl instanceof RecordDecl) {
                 // String fullName = fqn(bare.member); // ← 削除
                 int nameIndex = chunk.addConstant(resolvedName); // ← fullName の代わりに resolvedName を使用
-                chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
                 chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
 
                 for (CallExpr.Argument arg : expr.arguments) {
                     visitExpr(arg.value);
                 }
 
-                chunk.write(OpCode.NEW.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.NEW, expr.loc.line(), expr.loc.column());
                 chunk.write(expr.arguments.size(), expr.loc.line(), expr.loc.column());
                 return null;
             }
@@ -894,14 +892,14 @@ public class Compiler implements NodeVisitor<Void> {
                 // 1. Push callee: resolve class object, then extract the method
                 visitExpr(access.object);
                 int methodIdx = chunk.addConstant(access.member);
-                chunk.write(OpCode.GET_PROPERTY.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.GET_PROPERTY, expr.loc.line(), expr.loc.column());
                 chunk.write(methodIdx, expr.loc.line(), expr.loc.column());
                 // 2. Push args
                 for (CallExpr.Argument arg : expr.arguments) {
                     visitExpr(arg.value);
                 }
                 // 3. CALL
-                chunk.write(OpCode.CALL.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.CALL, expr.loc.line(), expr.loc.column());
                 chunk.write(expr.arguments.size(), expr.loc.line(), expr.loc.column());
                 return null;
             }
@@ -917,7 +915,7 @@ public class Compiler implements NodeVisitor<Void> {
 
             int nameIndex = chunk.addConstant(access.member);
 
-            chunk.write(OpCode.INVOKE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.INVOKE, expr.loc.line(), expr.loc.column());
             chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
             chunk.write(expr.arguments.size(), expr.loc.line(), expr.loc.column());
             return null;
@@ -928,7 +926,7 @@ public class Compiler implements NodeVisitor<Void> {
             visitExpr(arg.value);
         }
 
-        chunk.write(OpCode.CALL.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.CALL, expr.loc.line(), expr.loc.column());
         chunk.write(expr.arguments.size(), expr.loc.line(), expr.loc.column());
         return null;
     }
@@ -954,7 +952,7 @@ public class Compiler implements NodeVisitor<Void> {
             // 完全修飾名が既知のクラスや関数であれば、単一のグローバル変数として取得
             if (decl instanceof ClassDecl || decl instanceof RecordDecl || decl instanceof FunctionDecl || decl instanceof FieldDecl) {
                 int nameIndex = chunk.addConstant(maybeFqn);
-                chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
                 chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
                 return null;
             }
@@ -968,20 +966,20 @@ public class Compiler implements NodeVisitor<Void> {
             // But we know Aurora.Io is NOT in current namespace if it starts with Aurora.
             if (expr.member.startsWith("Aurora.") || expr.member.startsWith("std.")) {
                 int nameIndex = chunk.addConstant(expr.member);
-                chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
                 chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
                 return null;
             }
 
             int localIndex = resolveLocal(expr.member);
             if (localIndex != -1) {
-                chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
                 chunk.write(localIndex, expr.loc.line(), expr.loc.column());
             } else {
                 // If it's a known global (like Io), use it directly.
                 // This is a bit of a hack without a proper symbol table.
                 int nameIndex = chunk.addConstant(expr.member);
-                chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+                chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
                 chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
             }
             return null;
@@ -990,18 +988,18 @@ public class Compiler implements NodeVisitor<Void> {
         // Member access (expr.object.member)
         if (expr.object instanceof SuperExpr) {
             // Push 'self'
-            chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
             chunk.write(0, expr.loc.line(), expr.loc.column());
 
             int nameIndex = chunk.addConstant(expr.member);
-            chunk.write(OpCode.SUPER_GET_PROPERTY.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.SUPER_GET_PROPERTY, expr.loc.line(), expr.loc.column());
             chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
             return null;
         }
 
         visitExpr(expr.object);
         int nameIndex = chunk.addConstant(expr.member);
-        chunk.write(OpCode.GET_PROPERTY.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.GET_PROPERTY, expr.loc.line(), expr.loc.column());
         chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
         return null;
     }
@@ -1044,7 +1042,7 @@ public class Compiler implements NodeVisitor<Void> {
 
         // Emit IMPORT opcode — the VM will resolve and load the module at runtime
         int nameIndex = chunk.addConstant(libPath);
-        chunk.write(OpCode.IMPORT.ordinal(), imp.loc != null ? imp.loc.line() : 0,
+        chunk.write(OpCode.IMPORT, imp.loc != null ? imp.loc.line() : 0,
                 imp.loc != null ? imp.loc.column() : 0);
         chunk.write(nameIndex, imp.loc != null ? imp.loc.line() : 0,
                 imp.loc != null ? imp.loc.column() : 0);
@@ -1189,7 +1187,7 @@ public class Compiler implements NodeVisitor<Void> {
 
         // Evaluate condition
         visitExpr(stmt.condition);
-        chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.JUMP_IF_FALSE, stmt.loc.line(), stmt.loc.column());
         int jumpToExit = chunk.count;
         chunk.write(0, stmt.loc.line(), stmt.loc.column()); // placeholder
 
@@ -1201,7 +1199,7 @@ public class Compiler implements NodeVisitor<Void> {
         visitBlockStmt(stmt.body);
 
         // Jump back to condition
-        chunk.write(OpCode.JUMP.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.JUMP, stmt.loc.line(), stmt.loc.column());
         chunk.write(loopStart, stmt.loc.line(), stmt.loc.column());
 
         // Patch exit jump
@@ -1254,7 +1252,7 @@ public class Compiler implements NodeVisitor<Void> {
 
         // Evaluate condition
         visitExpr(stmt.condition);
-        chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.JUMP_IF_FALSE, stmt.loc.line(), stmt.loc.column());
         chunk.write(loopStart, stmt.loc.line(), stmt.loc.column()); // jump back if false
 
         // exitLoop is here
@@ -1319,30 +1317,30 @@ public class Compiler implements NodeVisitor<Void> {
         visitExpr(range.start);
         addLocal(stmt.varName);
         int varIdx = resolveLocal(stmt.varName);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(varIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // Store end value in a hidden local
         visitExpr(range.end);
         String endName = "$end_" + chunk.count;
         addLocal(endName);
         int endIdx = resolveLocal(endName);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(endIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // loopStart: condition check
         int loopStart = chunk.count;
 
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(varIdx, line, col);
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(endIdx, line, col);
         // 0..5 (exclusive) uses LESS, 0..=5 (inclusive) uses LESS_EQUAL
-        chunk.write(range.inclusive ? OpCode.LESS_EQUAL.ordinal() : OpCode.LESS.ordinal(), line, col);
+        chunk.write(range.inclusive ? OpCode.LESS_EQUAL : OpCode.LESS, line, col);
 
-        chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), line, col);
+        chunk.write(OpCode.JUMP_IF_FALSE, line, col);
         int jumpToExit = chunk.count;
         chunk.write(0, line, col); // placeholder
 
@@ -1358,18 +1356,18 @@ public class Compiler implements NodeVisitor<Void> {
         // continueTarget: increment loop variable
         int continueTarget = chunk.count;
 
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(varIdx, line, col);
         int oneConst = chunk.addConstant(1);
-        chunk.write(OpCode.LOAD_CONST.ordinal(), line, col);
+        chunk.write(OpCode.LOAD_CONST, line, col);
         chunk.write(oneConst, line, col);
-        chunk.write(OpCode.ADD.ordinal(), line, col);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.ADD, line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(varIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // Jump back to loop start
-        chunk.write(OpCode.JUMP.ordinal(), line, col);
+        chunk.write(OpCode.JUMP, line, col);
         chunk.write(loopStart, line, col);
 
         // exitLoop:
@@ -1400,47 +1398,47 @@ public class Compiler implements NodeVisitor<Void> {
         String iterName = "$iter_" + chunk.count;
         addLocal(iterName);
         int iterIdx = resolveLocal(iterName);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(iterIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // Initialize index = 0
         int zeroConst = chunk.addConstant(0);
-        chunk.write(OpCode.LOAD_CONST.ordinal(), line, col);
+        chunk.write(OpCode.LOAD_CONST, line, col);
         chunk.write(zeroConst, line, col);
         String indexName = "$index_" + chunk.count;
         addLocal(indexName);
         int indexIdx = resolveLocal(indexName);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(indexIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // loopStart: check ITER_HAS_NEXT
         int loopStart = chunk.count;
 
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(iterIdx, line, col);
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(indexIdx, line, col);
-        chunk.write(OpCode.ITER_HAS_NEXT.ordinal(), line, col);
+        chunk.write(OpCode.ITER_HAS_NEXT, line, col);
 
-        chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), line, col);
+        chunk.write(OpCode.JUMP_IF_FALSE, line, col);
         int jumpToExit = chunk.count;
         chunk.write(0, line, col); // placeholder
 
         // Get current element: ITER_NEXT
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(iterIdx, line, col);
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(indexIdx, line, col);
-        chunk.write(OpCode.ITER_NEXT.ordinal(), line, col);
+        chunk.write(OpCode.ITER_NEXT, line, col);
 
         // Bind to loop variable
         addLocal(stmt.varName);
         int varIdx = resolveLocal(stmt.varName);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(varIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // Push loop context
         LoopContext ctx = new LoopContext(-1); // continueTarget deferred
@@ -1454,18 +1452,18 @@ public class Compiler implements NodeVisitor<Void> {
         // continueTarget: increment index
         int continueTarget = chunk.count;
 
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(indexIdx, line, col);
         int oneConst = chunk.addConstant(1);
-        chunk.write(OpCode.LOAD_CONST.ordinal(), line, col);
+        chunk.write(OpCode.LOAD_CONST, line, col);
         chunk.write(oneConst, line, col);
-        chunk.write(OpCode.ADD.ordinal(), line, col);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.ADD, line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(indexIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // Jump back to loop start
-        chunk.write(OpCode.JUMP.ordinal(), line, col);
+        chunk.write(OpCode.JUMP, line, col);
         chunk.write(loopStart, line, col);
 
         // exitLoop:
@@ -1524,21 +1522,21 @@ public class Compiler implements NodeVisitor<Void> {
 
         // --- try block ---
         // Emit TRY with a placeholder for the catch PC.
-        chunk.write(OpCode.TRY.ordinal(), line, col);
+        chunk.write(OpCode.TRY, line, col);
         int tryHandlerIdx = chunk.count;
         chunk.write(0, line, col); // placeholder: patched to first catch entry
 
         visitBlockStmt(stmt.tryBlock);
 
         // Normal exit: pop the handler, jump past all catch blocks.
-        chunk.write(OpCode.END_TRY.ordinal(), line, col);
+        chunk.write(OpCode.END_TRY, line, col);
 
         // Inline finally (normal path) before the jump past catches.
         if (stmt.finallyBlock != null) {
             visitBlockStmt(stmt.finallyBlock);
         }
 
-        chunk.write(OpCode.JUMP.ordinal(), line, col);
+        chunk.write(OpCode.JUMP, line, col);
         int jumpPastCatches = chunk.count;
         chunk.write(0, line, col); // placeholder: patched to end
 
@@ -1555,19 +1553,19 @@ public class Compiler implements NodeVisitor<Void> {
                 String exName = "$ex_" + chunk.count;
                 addLocal(exName);
                 int exIdx = resolveLocal(exName);
-                chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+                chunk.write(OpCode.SET_LOCAL, line, col);
                 chunk.write(exIdx, line, col);
-                chunk.write(OpCode.POP.ordinal(), line, col);
+                chunk.write(OpCode.POP, line, col);
 
                 visitBlockStmt(stmt.finallyBlock);
 
-                chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+                chunk.write(OpCode.GET_LOCAL, line, col);
                 chunk.write(exIdx, line, col);
-                chunk.write(OpCode.THROW.ordinal(), line, col);
+                chunk.write(OpCode.THROW, line, col);
                 endScope(line);
             } else {
                 // Re-throw immediately.
-                chunk.write(OpCode.THROW.ordinal(), line, col);
+                chunk.write(OpCode.THROW, line, col);
             }
         } else {
             // The caught exception object is on top of the stack at this point.
@@ -1576,9 +1574,9 @@ public class Compiler implements NodeVisitor<Void> {
             String exName = "$ex_" + chunk.count;
             addLocal(exName);
             int exIdx = resolveLocal(exName);
-            chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+            chunk.write(OpCode.SET_LOCAL, line, col);
             chunk.write(exIdx, line, col);
-            chunk.write(OpCode.POP.ordinal(), line, col);
+            chunk.write(OpCode.POP, line, col);
 
             List<Integer> jumpsToEnd = new ArrayList<>();
 
@@ -1586,16 +1584,16 @@ public class Compiler implements NodeVisitor<Void> {
                 int clauseLine = clause.block().loc.line();
 
                 // Type check: load exception and check IS <type>
-                chunk.write(OpCode.GET_LOCAL.ordinal(), clauseLine, col);
+                chunk.write(OpCode.GET_LOCAL, clauseLine, col);
                 chunk.write(exIdx, clauseLine, col);
 
                 String typeName = clause.type() != null ? clause.type().name : "object";
                 int typeNameIdx = chunk.addConstant(typeName);
-                chunk.write(OpCode.GET_GLOBAL.ordinal(), clauseLine, col);
+                chunk.write(OpCode.GET_GLOBAL, clauseLine, col);
                 chunk.write(typeNameIdx, clauseLine, col);
-                chunk.write(OpCode.IS.ordinal(), clauseLine, col);
+                chunk.write(OpCode.IS, clauseLine, col);
 
-                chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), clauseLine, col);
+                chunk.write(OpCode.JUMP_IF_FALSE, clauseLine, col);
                 int jumpToNext = chunk.count;
                 chunk.write(0, clauseLine, col); // patched to next clause
 
@@ -1603,11 +1601,11 @@ public class Compiler implements NodeVisitor<Void> {
                 beginScope();
                 addLocal(clause.var());
                 int varIdx = resolveLocal(clause.var());
-                chunk.write(OpCode.GET_LOCAL.ordinal(), clauseLine, col);
+                chunk.write(OpCode.GET_LOCAL, clauseLine, col);
                 chunk.write(exIdx, clauseLine, col);
-                chunk.write(OpCode.SET_LOCAL.ordinal(), clauseLine, col);
+                chunk.write(OpCode.SET_LOCAL, clauseLine, col);
                 chunk.write(varIdx, clauseLine, col);
-                chunk.write(OpCode.POP.ordinal(), clauseLine, col);
+                chunk.write(OpCode.POP, clauseLine, col);
 
                 visitBlockStmt(clause.block());
                 endScope(clauseLine);
@@ -1617,7 +1615,7 @@ public class Compiler implements NodeVisitor<Void> {
                     visitBlockStmt(stmt.finallyBlock);
                 }
 
-                chunk.write(OpCode.JUMP.ordinal(), clauseLine, col);
+                chunk.write(OpCode.JUMP, clauseLine, col);
                 jumpsToEnd.add(chunk.count);
                 chunk.write(0, clauseLine, col); // patched to end
 
@@ -1625,14 +1623,14 @@ public class Compiler implements NodeVisitor<Void> {
             }
 
             // No catch matched — re-throw.
-            chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+            chunk.write(OpCode.GET_LOCAL, line, col);
             chunk.write(exIdx, line, col);
 
             if (stmt.finallyBlock != null) {
                 visitBlockStmt(stmt.finallyBlock);
             }
 
-            chunk.write(OpCode.THROW.ordinal(), line, col);
+            chunk.write(OpCode.THROW, line, col);
 
             endScope(line);
 
@@ -1740,10 +1738,10 @@ public class Compiler implements NodeVisitor<Void> {
             visitExpr(stmt.value);
         } else {
             int noneIndex = chunk.addConstant(null);
-            chunk.write(OpCode.LOAD_CONST.ordinal(), stmt.loc.line(), stmt.loc.column());
+            chunk.write(OpCode.LOAD_CONST, stmt.loc.line(), stmt.loc.column());
             chunk.write(noneIndex, stmt.loc.line(), stmt.loc.column());
         }
-        chunk.write(OpCode.RETURN.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.RETURN, stmt.loc.line(), stmt.loc.column());
         return null;
     }
 
@@ -1757,7 +1755,7 @@ public class Compiler implements NodeVisitor<Void> {
     @Override
     public Void visitThrowStmt(ControlStmt.ThrowStmt stmt) {
         visitExpr(stmt.value);
-        chunk.write(OpCode.THROW.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.THROW, stmt.loc.line(), stmt.loc.column());
         return null;
     }
 
@@ -1774,7 +1772,7 @@ public class Compiler implements NodeVisitor<Void> {
             throw new RuntimeException("'break' used outside of a loop.");
         }
         // Emit a jump placeholder — will be patched when the loop ends
-        chunk.write(OpCode.JUMP.ordinal(), stmt.loc.line(), stmt.loc.column());
+        chunk.write(OpCode.JUMP, stmt.loc.line(), stmt.loc.column());
         int jumpIdx = chunk.count;
         chunk.write(0, stmt.loc.line(), stmt.loc.column()); // placeholder, patched at loop exit
         loopStack.peek().breakJumps.add(jumpIdx);
@@ -1789,11 +1787,11 @@ public class Compiler implements NodeVisitor<Void> {
         LoopContext ctx = loopStack.peek();
         if (ctx.continueTarget >= 0) {
             // While loop: continueTarget is known (loop start)
-            chunk.write(OpCode.JUMP.ordinal(), stmt.loc.line(), stmt.loc.column());
+            chunk.write(OpCode.JUMP, stmt.loc.line(), stmt.loc.column());
             chunk.write(ctx.continueTarget, stmt.loc.line(), stmt.loc.column());
         } else {
             // For loop: continueTarget is not yet known, store as deferred
-            chunk.write(OpCode.JUMP.ordinal(), stmt.loc.line(), stmt.loc.column());
+            chunk.write(OpCode.JUMP, stmt.loc.line(), stmt.loc.column());
             int jumpIdx = chunk.count;
             chunk.write(-1, stmt.loc.line(), stmt.loc.column()); // -1 marker for continue
             ctx.breakJumps.add(jumpIdx);
@@ -1808,20 +1806,20 @@ public class Compiler implements NodeVisitor<Void> {
             int nameIndex = this.chunk.addConstant(fullName);
 
             // 1. Get from VM's pre-registered native functions
-            this.chunk.write(OpCode.GET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+            this.chunk.write(OpCode.GET_GLOBAL, decl.loc.line(), decl.loc.column());
             this.chunk.write(nameIndex, decl.loc.line(), decl.loc.column());
 
             // 2. If it's in a namespace/class, also register it under simple name
             if (!fullName.equals(decl.name)) {
                 int simpleNameIndex = this.chunk.addConstant(decl.name);
-                this.chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+                this.chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
                 this.chunk.write(simpleNameIndex, decl.loc.line(), decl.loc.column());
             }
 
             // 3. Register under full name
-            this.chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+            this.chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
             this.chunk.write(nameIndex, decl.loc.line(), decl.loc.column());
-            this.chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+            this.chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
 
             // 4. Create a wrapper CompiledFunction that calls the native function
             Chunk wrapperChunk = new Chunk(this.currentFileName);
@@ -1834,22 +1832,22 @@ public class Compiler implements NodeVisitor<Void> {
 
             // CALL expects: callee pushed first (bottom), then args on top.
             // Push callee first so it ends up below the args on the stack.
-            wrapperChunk.write(OpCode.GET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+            wrapperChunk.write(OpCode.GET_GLOBAL, decl.loc.line(), decl.loc.column());
             wrapperChunk.write(nameIdx, decl.loc.line(), decl.loc.column());
 
             if (isInstanceMethod) {
                 // Load self from slot 0
-                wrapperChunk.write(OpCode.GET_LOCAL.ordinal(), decl.loc.line(), decl.loc.column());
+                wrapperChunk.write(OpCode.GET_LOCAL, decl.loc.line(), decl.loc.column());
                 wrapperChunk.write(0, decl.loc.line(), decl.loc.column());
             }
 
             for (int i = 0; i < argCount; i++) {
-                wrapperChunk.write(OpCode.GET_LOCAL.ordinal(), decl.loc.line(), decl.loc.column());
+                wrapperChunk.write(OpCode.GET_LOCAL, decl.loc.line(), decl.loc.column());
                 wrapperChunk.write(i + offset, decl.loc.line(), decl.loc.column());
             }
-            wrapperChunk.write(OpCode.CALL.ordinal(), decl.loc.line(), decl.loc.column());
+            wrapperChunk.write(OpCode.CALL, decl.loc.line(), decl.loc.column());
             wrapperChunk.write(totalCallArgs, decl.loc.line(), decl.loc.column());
-            wrapperChunk.write(OpCode.RETURN.ordinal(), decl.loc.line(), decl.loc.column());
+            wrapperChunk.write(OpCode.RETURN, decl.loc.line(), decl.loc.column());
 
             return new CompiledFunction(decl.name, wrapperChunk, argCount + (isInstanceMethod ? 1 : 0));
         }
@@ -1878,9 +1876,9 @@ public class Compiler implements NodeVisitor<Void> {
 
         // Implicit return
         int noneIndex = this.chunk.addConstant(null);
-        this.chunk.write(OpCode.LOAD_CONST.ordinal(), decl.loc.line(), decl.loc.column());
+        this.chunk.write(OpCode.LOAD_CONST, decl.loc.line(), decl.loc.column());
         this.chunk.write(noneIndex, decl.loc.line(), decl.loc.column());
-        this.chunk.write(OpCode.RETURN.ordinal(), decl.loc.line(), decl.loc.column());
+        this.chunk.write(OpCode.RETURN, decl.loc.line(), decl.loc.column());
 
         CompiledFunction function = new CompiledFunction(decl.name, this.chunk,
                 decl.params.size() + (isInstanceMethod ? 1 : 0));
@@ -1968,20 +1966,20 @@ public class Compiler implements NodeVisitor<Void> {
 
         int nameIndex = chunk.addConstant(fullName);
         int clsIndex = chunk.addConstant(cls);
-        chunk.write(OpCode.LOAD_CONST.ordinal(), decl.loc.line(), decl.loc.column());
+        chunk.write(OpCode.LOAD_CONST, decl.loc.line(), decl.loc.column());
         chunk.write(clsIndex, decl.loc.line(), decl.loc.column());
 
-        chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+        chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
         chunk.write(nameIndex, decl.loc.line(), decl.loc.column());
-        chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+        chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
 
         if (!fullName.equals(decl.name)) {
             int simpleNameIndex = chunk.addConstant(decl.name);
-            chunk.write(OpCode.LOAD_CONST.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.LOAD_CONST, decl.loc.line(), decl.loc.column());
             chunk.write(clsIndex, decl.loc.line(), decl.loc.column());
-            chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
             chunk.write(simpleNameIndex, decl.loc.line(), decl.loc.column());
-            chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+            chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
         }
 
         return null;
@@ -2025,19 +2023,19 @@ public class Compiler implements NodeVisitor<Void> {
         int clsIdx = chunk.addConstant(enumClass);
         int fqnIdx = chunk.addConstant(fullName);
 
-        chunk.write(OpCode.LOAD_CONST.ordinal(), line, col);
+        chunk.write(OpCode.LOAD_CONST, line, col);
         chunk.write(clsIdx, line, col);
-        chunk.write(OpCode.SET_GLOBAL.ordinal(), line, col);
+        chunk.write(OpCode.SET_GLOBAL, line, col);
         chunk.write(fqnIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         if (!fullName.equals(decl.name)) {
             int simpleIdx = chunk.addConstant(decl.name);
-            chunk.write(OpCode.LOAD_CONST.ordinal(), line, col);
+            chunk.write(OpCode.LOAD_CONST, line, col);
             chunk.write(clsIdx, line, col);
-            chunk.write(OpCode.SET_GLOBAL.ordinal(), line, col);
+            chunk.write(OpCode.SET_GLOBAL, line, col);
             chunk.write(simpleIdx, line, col);
-            chunk.write(OpCode.POP.ordinal(), line, col);
+            chunk.write(OpCode.POP, line, col);
         }
 
         // 2. Create one instance per member and register as "EnumName::MemberName".
@@ -2046,9 +2044,9 @@ public class Compiler implements NodeVisitor<Void> {
             int memberLine = member.loc.line();
 
             // Push the enum class, call NEW with 0 args to create instance.
-            chunk.write(OpCode.GET_GLOBAL.ordinal(), memberLine, col);
+            chunk.write(OpCode.GET_GLOBAL, memberLine, col);
             chunk.write(fqnIdx, memberLine, col);
-            chunk.write(OpCode.NEW.ordinal(), memberLine, col);
+            chunk.write(OpCode.NEW, memberLine, col);
             chunk.write(0, memberLine, col);
 
             // Set the built-in "name" field.
@@ -2063,18 +2061,18 @@ public class Compiler implements NodeVisitor<Void> {
             addLocal(hiddenLocal);
             int hiddenIdx = resolveLocal(hiddenLocal);
 
-            chunk.write(OpCode.SET_LOCAL.ordinal(), memberLine, col);
+            chunk.write(OpCode.SET_LOCAL, memberLine, col);
             chunk.write(hiddenIdx, memberLine, col);
-            chunk.write(OpCode.POP.ordinal(), memberLine, col);
+            chunk.write(OpCode.POP, memberLine, col);
 
             // Set "name" field.
-            chunk.write(OpCode.GET_LOCAL.ordinal(), memberLine, col);
+            chunk.write(OpCode.GET_LOCAL, memberLine, col);
             chunk.write(hiddenIdx, memberLine, col);
-            chunk.write(OpCode.LOAD_CONST.ordinal(), memberLine, col);
+            chunk.write(OpCode.LOAD_CONST, memberLine, col);
             chunk.write(memberNameIdx, memberLine, col);
-            chunk.write(OpCode.SET_PROPERTY.ordinal(), memberLine, col);
+            chunk.write(OpCode.SET_PROPERTY, memberLine, col);
             chunk.write(namePropIdx, memberLine, col);
-            chunk.write(OpCode.POP.ordinal(), memberLine, col);
+            chunk.write(OpCode.POP, memberLine, col);
 
             // Set "ordinal" field.
             int ordinalVal;
@@ -2088,32 +2086,32 @@ public class Compiler implements NodeVisitor<Void> {
             int ordinalConstIdx = chunk.addConstant(ordinalVal);
             int ordinalPropIdx = chunk.addConstant("ordinal");
 
-            chunk.write(OpCode.GET_LOCAL.ordinal(), memberLine, col);
+            chunk.write(OpCode.GET_LOCAL, memberLine, col);
             chunk.write(hiddenIdx, memberLine, col);
-            chunk.write(OpCode.LOAD_CONST.ordinal(), memberLine, col);
+            chunk.write(OpCode.LOAD_CONST, memberLine, col);
             chunk.write(ordinalConstIdx, memberLine, col);
-            chunk.write(OpCode.SET_PROPERTY.ordinal(), memberLine, col);
+            chunk.write(OpCode.SET_PROPERTY, memberLine, col);
             chunk.write(ordinalPropIdx, memberLine, col);
-            chunk.write(OpCode.POP.ordinal(), memberLine, col);
+            chunk.write(OpCode.POP, memberLine, col);
 
             // Register as global: "EnumName::MemberName" and "EnumName.MemberName".
             String memberQName = fullName + "::" + member.name;
             int memberQNameIdx = chunk.addConstant(memberQName);
 
-            chunk.write(OpCode.GET_LOCAL.ordinal(), memberLine, col);
+            chunk.write(OpCode.GET_LOCAL, memberLine, col);
             chunk.write(hiddenIdx, memberLine, col);
-            chunk.write(OpCode.SET_GLOBAL.ordinal(), memberLine, col);
+            chunk.write(OpCode.SET_GLOBAL, memberLine, col);
             chunk.write(memberQNameIdx, memberLine, col);
-            chunk.write(OpCode.POP.ordinal(), memberLine, col);
+            chunk.write(OpCode.POP, memberLine, col);
 
             if (!fullName.equals(decl.name)) {
                 String simpleMemberQName = decl.name + "::" + member.name;
                 int simpleMemberQNameIdx = chunk.addConstant(simpleMemberQName);
-                chunk.write(OpCode.GET_LOCAL.ordinal(), memberLine, col);
+                chunk.write(OpCode.GET_LOCAL, memberLine, col);
                 chunk.write(hiddenIdx, memberLine, col);
-                chunk.write(OpCode.SET_GLOBAL.ordinal(), memberLine, col);
+                chunk.write(OpCode.SET_GLOBAL, memberLine, col);
                 chunk.write(simpleMemberQNameIdx, memberLine, col);
-                chunk.write(OpCode.POP.ordinal(), memberLine, col);
+                chunk.write(OpCode.POP, memberLine, col);
             }
 
             endScope(memberLine);
@@ -2137,7 +2135,7 @@ public class Compiler implements NodeVisitor<Void> {
         CompiledFunction function = compileFunction(decl, false);
 
         int funcIndex = this.chunk.addConstant(function);
-        this.chunk.write(OpCode.LOAD_CONST.ordinal(), decl.loc.line(), decl.loc.column());
+        this.chunk.write(OpCode.LOAD_CONST, decl.loc.line(), decl.loc.column());
         this.chunk.write(funcIndex, decl.loc.line(), decl.loc.column());
 
         String fullName = fqn(decl.name);
@@ -2145,17 +2143,17 @@ public class Compiler implements NodeVisitor<Void> {
             addLocal(decl.name);
         } else {
             int nameIndex = this.chunk.addConstant(fullName);
-            this.chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+            this.chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
             this.chunk.write(nameIndex, decl.loc.line(), decl.loc.column());
-            this.chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+            this.chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
 
             if (!fullName.equals(decl.name)) {
                 int simpleNameIndex = this.chunk.addConstant(decl.name);
-                this.chunk.write(OpCode.LOAD_CONST.ordinal(), decl.loc.line(), decl.loc.column());
+                this.chunk.write(OpCode.LOAD_CONST, decl.loc.line(), decl.loc.column());
                 this.chunk.write(funcIndex, decl.loc.line(), decl.loc.column());
-                this.chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+                this.chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
                 this.chunk.write(simpleNameIndex, decl.loc.line(), decl.loc.column());
-                this.chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+                this.chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
             }
         }
 
@@ -2197,11 +2195,11 @@ public class Compiler implements NodeVisitor<Void> {
 
         int nameIndex = chunk.addConstant(fullName);
         int clsIndex = chunk.addConstant(cls);
-        chunk.write(OpCode.LOAD_CONST.ordinal(), decl.loc.line(), decl.loc.column());
+        chunk.write(OpCode.LOAD_CONST, decl.loc.line(), decl.loc.column());
         chunk.write(clsIndex, decl.loc.line(), decl.loc.column());
-        chunk.write(OpCode.SET_GLOBAL.ordinal(), decl.loc.line(), decl.loc.column());
+        chunk.write(OpCode.SET_GLOBAL, decl.loc.line(), decl.loc.column());
         chunk.write(nameIndex, decl.loc.line(), decl.loc.column());
-        chunk.write(OpCode.POP.ordinal(), decl.loc.line(), decl.loc.column());
+        chunk.write(OpCode.POP, decl.loc.line(), decl.loc.column());
 
         return null;
     }
@@ -2224,13 +2222,13 @@ public class Compiler implements NodeVisitor<Void> {
             visitBlockStmt((BlockStmt) expr.body);
         } else if (expr.body instanceof Expr) {
             visitExpr((Expr) expr.body);
-            this.chunk.write(OpCode.RETURN.ordinal(), expr.loc.line(), expr.loc.column());
+            this.chunk.write(OpCode.RETURN, expr.loc.line(), expr.loc.column());
         }
 
         int noneIndex = this.chunk.addConstant(null);
-        this.chunk.write(OpCode.LOAD_CONST.ordinal(), expr.loc.line(), expr.loc.column());
+        this.chunk.write(OpCode.LOAD_CONST, expr.loc.line(), expr.loc.column());
         this.chunk.write(noneIndex, expr.loc.line(), expr.loc.column());
-        this.chunk.write(OpCode.RETURN.ordinal(), expr.loc.line(), expr.loc.column());
+        this.chunk.write(OpCode.RETURN, expr.loc.line(), expr.loc.column());
 
         CompiledFunction function = new CompiledFunction("lambda", this.chunk, expr.params.size());
 
@@ -2239,7 +2237,7 @@ public class Compiler implements NodeVisitor<Void> {
         this.scopeDepth = parentScopeDepth;
 
         int funcIndex = this.chunk.addConstant(function);
-        this.chunk.write(OpCode.LOAD_CONST.ordinal(), expr.loc.line(), expr.loc.column());
+        this.chunk.write(OpCode.LOAD_CONST, expr.loc.line(), expr.loc.column());
         this.chunk.write(funcIndex, expr.loc.line(), expr.loc.column());
 
         return null;
@@ -2252,16 +2250,16 @@ public class Compiler implements NodeVisitor<Void> {
 
         // 1. Main If
         visitExpr(expr.condition);
-        chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.JUMP_IF_FALSE, expr.loc.line(), expr.loc.column());
         int jumpToNextBranchIndex = chunk.count;
         chunk.write(0, expr.loc.line(), expr.loc.column()); // Placeholder
 
         visitBlockStmt(expr.thenBlock);
         // Push null as result of block (temporary hack until blocks return values)
-        chunk.write(OpCode.LOAD_CONST.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.LOAD_CONST, expr.loc.line(), expr.loc.column());
         chunk.write(noneIndex, expr.loc.line(), expr.loc.column());
 
-        chunk.write(OpCode.JUMP.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.JUMP, expr.loc.line(), expr.loc.column());
         jumpsToEnd.add(chunk.count);
         chunk.write(0, expr.loc.line(), expr.loc.column()); // Placeholder
 
@@ -2272,16 +2270,16 @@ public class Compiler implements NodeVisitor<Void> {
         if (expr.elseIfs != null) {
             for (IfStmt.ElseIf elseIf : expr.elseIfs) {
                 visitExpr(elseIf.condition);
-                chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), elseIf.loc.line(), elseIf.loc.column());
+                chunk.write(OpCode.JUMP_IF_FALSE, elseIf.loc.line(), elseIf.loc.column());
                 jumpToNextBranchIndex = chunk.count;
                 chunk.write(0, elseIf.loc.line(), elseIf.loc.column()); // Placeholder
 
                 visitBlockStmt(elseIf.block);
                 // Push null
-                chunk.write(OpCode.LOAD_CONST.ordinal(), elseIf.loc.line(), elseIf.loc.column());
+                chunk.write(OpCode.LOAD_CONST, elseIf.loc.line(), elseIf.loc.column());
                 chunk.write(noneIndex, elseIf.loc.line(), elseIf.loc.column());
 
-                chunk.write(OpCode.JUMP.ordinal(), elseIf.loc.line(), elseIf.loc.column());
+                chunk.write(OpCode.JUMP, elseIf.loc.line(), elseIf.loc.column());
                 jumpsToEnd.add(chunk.count);
                 chunk.write(0, elseIf.loc.line(), elseIf.loc.column()); // Placeholder
 
@@ -2294,13 +2292,13 @@ public class Compiler implements NodeVisitor<Void> {
         if (expr.elseBlock != null) {
             visitBlockStmt(expr.elseBlock);
             // Push null
-            chunk.write(OpCode.LOAD_CONST.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.LOAD_CONST, expr.loc.line(), expr.loc.column());
             chunk.write(noneIndex, expr.loc.line(), expr.loc.column());
         } else {
             // If no else block, and condition is false, IfExpr returns what?
             // Usually ArNone or Null.
             // We need to push null here too if we fell through.
-            chunk.write(OpCode.LOAD_CONST.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.LOAD_CONST, expr.loc.line(), expr.loc.column());
             chunk.write(noneIndex, expr.loc.line(), expr.loc.column());
         }
 
@@ -2359,26 +2357,26 @@ public class Compiler implements NodeVisitor<Void> {
         String tmpName = "$elvis_" + chunk.count;
         addLocal(tmpName);
         int tmpIdx = resolveLocal(tmpName);
-        chunk.write(OpCode.SET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.SET_LOCAL, line, col);
         chunk.write(tmpIdx, line, col);
-        chunk.write(OpCode.POP.ordinal(), line, col);
+        chunk.write(OpCode.POP, line, col);
 
         // Check: tmp != none
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(tmpIdx, line, col);
         int noneIdx = chunk.addConstant(null);
-        chunk.write(OpCode.LOAD_CONST.ordinal(), line, col);
+        chunk.write(OpCode.LOAD_CONST, line, col);
         chunk.write(noneIdx, line, col);
-        chunk.write(OpCode.NOT_EQUAL.ordinal(), line, col);
+        chunk.write(OpCode.NOT_EQUAL, line, col);
 
-        chunk.write(OpCode.JUMP_IF_FALSE.ordinal(), line, col);
+        chunk.write(OpCode.JUMP_IF_FALSE, line, col);
         int jumpToRight = chunk.count;
         chunk.write(0, line, col); // placeholder
 
         // Left is non-null: push it as the result.
-        chunk.write(OpCode.GET_LOCAL.ordinal(), line, col);
+        chunk.write(OpCode.GET_LOCAL, line, col);
         chunk.write(tmpIdx, line, col);
-        chunk.write(OpCode.JUMP.ordinal(), line, col);
+        chunk.write(OpCode.JUMP, line, col);
         int jumpToEnd = chunk.count;
         chunk.write(0, line, col); // placeholder
 
@@ -2410,19 +2408,19 @@ public class Compiler implements NodeVisitor<Void> {
     @Override
     public Void visitRangeExpr(RangeExpr expr) {
         int nameIndex = chunk.addConstant("Aurora.Runtime.Range");
-        chunk.write(OpCode.GET_GLOBAL.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.GET_GLOBAL, expr.loc.line(), expr.loc.column());
         chunk.write(nameIndex, expr.loc.line(), expr.loc.column());
 
         visitExpr(expr.start);
         visitExpr(expr.end);
 
         if (expr.inclusive) {
-            chunk.write(OpCode.TRUE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.TRUE, expr.loc.line(), expr.loc.column());
         } else {
-            chunk.write(OpCode.FALSE.ordinal(), expr.loc.line(), expr.loc.column());
+            chunk.write(OpCode.FALSE, expr.loc.line(), expr.loc.column());
         }
 
-        chunk.write(OpCode.NEW.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.NEW, expr.loc.line(), expr.loc.column());
         chunk.write(3, expr.loc.line(), expr.loc.column());
 
         return null;
@@ -2435,14 +2433,14 @@ public class Compiler implements NodeVisitor<Void> {
 
     @Override
     public Void visitSelfExpr(SelfExpr expr) {
-        chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
         chunk.write(0, expr.loc.line(), expr.loc.column()); // 'self' is always at local 0 in methods
         return null;
     }
 
     @Override
     public Void visitSuperExpr(SuperExpr expr) {
-        chunk.write(OpCode.GET_LOCAL.ordinal(), expr.loc.line(), expr.loc.column());
+        chunk.write(OpCode.GET_LOCAL, expr.loc.line(), expr.loc.column());
         chunk.write(0, expr.loc.line(), expr.loc.column()); // 'self' is always at local 0 in methods
         return null;
     }

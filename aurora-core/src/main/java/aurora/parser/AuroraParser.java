@@ -17,11 +17,13 @@ import aurora.parser.tree.util.FunctionModifier;
 import aurora.parser.tree.util.UnaryOperator;
 import aurora.parser.tree.util.Visibility;
 import org.antlr.v4.runtime.*;
+import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -115,7 +117,7 @@ public class AuroraParser extends AuroraParserBaseVisitor<Node> {
     }
 
     @Override
-    public Node visit(org.antlr.v4.runtime.tree.ParseTree tree) {
+    public Node visit(ParseTree tree) {
         if (tree == null)
             return null;
         Node result = super.visit(tree);
@@ -188,7 +190,7 @@ public class AuroraParser extends AuroraParserBaseVisitor<Node> {
 
         List<Statement> statements = ctx.topLevelElement().stream()
                 .map(this::visit)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(n -> {
                     switch (n) {
                         case Statement statement -> {

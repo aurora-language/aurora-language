@@ -1,150 +1,145 @@
 package aurora.runtime;
 
 /**
- * Defines the instruction set for the Aurora Virtual Machine.
- * Opcodes are divided into categories: stack operations, arithmetic, variables,
- * control flow, function calls, object management, and threading.
+ * Defines the instruction set for the Aurora Virtual Machine (v3.0).
+ * Opcodes are mapped to specific byte values as defined in the Bytecode Specification.
  */
 public enum OpCode {
-    /** Loads a constant from the chunk's constant pool onto the stack. */
-    LOAD_CONST,
-    /** Pops the top value from the stack and prints it. */
-    PRINT,
+    // Stack Operations
+    NOP(0x00),
+    LOAD_CONST(0x01),
+    POP(0x02),
+    DUP(0x03),
+    SWAP(0x04),
 
-    // Arithmetic and Logic
-    /** Pops two values, adds them, and pushes the result. */
-    ADD,
-    /**
-     * Pops two values, subtracts the second from the first, and pushes the result.
-     */
-    SUB,
-    /** Pops two values, multiplies them, and pushes the result. */
-    MUL,
-    /** Pops two values, divides the first by the second, and pushes the result. */
-    DIV,
-    /** Pops two values, calculates the remainder, and pushes the result. */
-    MOD,
-    /** Pops a value, negates it (numeric), and pushes the result. */
-    NEG,
-    /** Pops a boolean value, inverts it, and pushes the result. */
-    NOT,
+    // Arithmetic
+    ADD(0x10),
+    SUB(0x11),
+    MUL(0x12),
+    DIV(0x13),
+    MOD(0x14),
+    NEG(0x15),
+    POW(0x16),
 
-    /** Pushes {@code true} onto the stack. */
-    TRUE,
-    /** Pushes {@code false} onto the stack. */
-    FALSE,
+    // Bitwise
+    BIT_AND(0x18),
+    BIT_OR(0x19),
+    BIT_XOR(0x1A),
+    BIT_NOT(0x1B),
+    SHL(0x1C),
+    SHR(0x1D),
+    USHR(0x1E),
 
-    // Comparisons
-    /**
-     * Pops two values, pushes {@code true} if they are equal, {@code false}
-     * otherwise.
-     */
-    EQUAL,
-    /**
-     * Pops two values, pushes {@code true} if they are not equal, {@code false}
-     * otherwise.
-     */
-    NOT_EQUAL,
-    /**
-     * Pops two values, pushes {@code true} if the first is greater than the second.
-     */
-    GREATER,
-    /**
-     * Pops two values, pushes {@code true} if the first is greater than or equal to
-     * the second.
-     */
-    GREATER_EQUAL,
-    /**
-     * Pops two values, pushes {@code true} if the first is less than the second.
-     */
-    LESS,
-    /**
-     * Pops two values, pushes {@code true} if the first is less than or equal to
-     * the second.
-     */
-    LESS_EQUAL,
+    // Logical
+    NOT(0x20),
+    AND(0x21),
+    OR(0x22),
 
-    // Variables
-    /** Loads a local variable from the given register index onto the stack. */
-    GET_LOCAL,
-    /** Stores the top value from the stack into the given register index. */
-    SET_LOCAL,
-    /** Loads a value from the global environment by name. */
-    GET_GLOBAL,
-    /** Stores the top value from the stack into the global environment by name. */
-    SET_GLOBAL,
+    // Comparison
+    EQUAL(0x28),
+    NOT_EQUAL(0x29),
+    GREATER(0x2A),
+    GREATER_EQUAL(0x2B),
+    LESS(0x2C),
+    LESS_EQUAL(0x2D),
+
+    // Literal Push
+    TRUE(0x30),
+    FALSE(0x31),
+    NONE(0x32),
+
+    // Variable Access
+    GET_LOCAL(0x38),
+    SET_LOCAL(0x39),
+    GET_GLOBAL(0x3A),
+    SET_GLOBAL(0x3B),
+    GET_UPVALUE(0x3C),
+    SET_UPVALUE(0x3D),
+    CAPTURE(0x3E),
 
     // Control Flow
-    /** Unconditionally jumps to the target instruction address. */
-    JUMP,
-    /** Pops a boolean; jumps to the target address if it is {@code false}. */
-    JUMP_IF_FALSE,
+    JUMP(0x40),
+    JUMP_IF_FALSE(0x41),
+    JUMP_IF_TRUE(0x42),
+    JUMP_IF_NULL(0x43),
+    JUMP_IF_NOT_NULL(0x44),
 
-    // Function Calls
-    /** Calls a function with a specified number of arguments. */
-    CALL,
-    /**
-     * Returns from the current function, pushing the result to the caller's stack.
-     */
-    RETURN,
+    // Function Calls & Coroutines
+    CALL(0x48),
+    CALL_VARARG(0x49),
+    RETURN(0x4A),
+    TAIL_CALL(0x4B),
+    YIELD(0x4C),
+    RESUME(0x4D),
 
-    // Objects and Classes
-    /** Creates a new instance of a class. */
-    NEW,
-    /** Accesses a property of an instance or class. */
-    GET_PROPERTY,
-    /** Sets a property of an instance. */
-    SET_PROPERTY,
-    /** Invokes a method on an instance. */
-    INVOKE,
-    /** Invokes a method on the superclass. */
-    SUPER_INVOKE,
-    /** Accesses a property from the superclass. */
-    SUPER_GET_PROPERTY,
-    /** Sets a property on the superclass. */
-    SUPER_SET_PROPERTY,
+    // Objects
+    NEW(0x50),
+    GET_PROPERTY(0x51),
+    SET_PROPERTY(0x52),
+    INVOKE(0x53),
+    SUPER_INVOKE(0x54),
+    SUPER_GET_PROPERTY(0x55),
+    SUPER_SET_PROPERTY(0x56),
 
-    // Arrays and Collections
-    /** Creates a new array with the specified number of elements. */
-    NEW_ARRAY,
-    /** Gets an element at a specific index. */
-    GET_INDEX,
-    /** Sets an element at a specific index. */
-    SET_INDEX,
+    // Type Operations
+    IS(0x58),
+    AS(0x59),
+    SPECIALIZE(0x5A),
 
-    // Type Checks
-    /**
-     * Pops a value and a type; pushes {@code true} if the value is an instance of
-     * the type.
-     */
-    IS,
-    /** Pops a value and a type; casts the value to the type or throws an error. */
-    AS,
+    // Arrays & Collections
+    NEW_ARRAY(0x60),
+    GET_INDEX(0x61),
+    SET_INDEX(0x62),
+    ARRAY_PUSH(0x63),
+    ARRAY_LEN(0x64),
+
+    // Strings
+    INTERP(0x68),
 
     // Exception Handling
-    /** Enters a try block. */
-    TRY,
-    /** Exits a try block. */
-    END_TRY,
-    /** Throws an exception. */
-    THROW,
+    TRY(0x70),
+    END_TRY(0x71),
+    THROW(0x72),
 
     // Concurrency
-    /** Spawns a new thread to execute a function. */
-    SPAWN_THREAD,
+    SPAWN_THREAD(0x78),
 
-    // Iteration
-    /** Checks if an iterator has more elements. */
-    ITER_HAS_NEXT,
-    /** Gets the next element from an iterator. */
-    ITER_NEXT,
+    // Iterators
+    ITER_HAS_NEXT(0x80),
+    ITER_NEXT(0x81),
 
-    /** Pops and discards the top value from the stack. */
-    POP,
+    // Modules
+    IMPORT(0x88),
 
-    /** Imports a module. */
-    IMPORT,
+    // Misc
+    HALT(0xFF);
 
-    /** Stops the virtual machine. */
-    HALT
+    private final int code;
+
+    OpCode(int code) {
+        this.code = code;
+    }
+
+    public int getCode() {
+        return code;
+    }
+
+    public byte asByte() {
+        return (byte) code;
+    }
+
+    private static final OpCode[] LOOKUP = new OpCode[256];
+
+    static {
+        for (OpCode op : values()) {
+            if (op.code >= 0 && op.code < 256) {
+                LOOKUP[op.code] = op;
+            }
+        }
+    }
+
+    public static OpCode fromByte(byte b) {
+        OpCode op = LOOKUP[b & 0xFF];
+        return op != null ? op : NOP;
+    }
 }

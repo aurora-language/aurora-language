@@ -297,96 +297,98 @@ public class AuroraTextDocumentService implements TextDocumentService {
     private String buildHoverContent(Node decl) {
         StringBuilder code = new StringBuilder();
 
-        if (decl instanceof FunctionDecl func) {
-            if (func.visibility != null)
-                code.append(func.visibility).append(" ");
-            if (func.modifiers != null)
-                func.modifiers.forEach(m -> code.append(m).append(" "));
-            code.append("fun ").append(func.name).append("(");
-            if (func.params != null) {
-                for (int i = 0; i < func.params.size(); i++) {
-                    if (i > 0)
-                        code.append(", ");
-                    code.append(func.params.get(i).toString());
+        switch (decl) {
+            case FunctionDecl func -> {
+                if (func.visibility != null)
+                    code.append(func.visibility).append(" ");
+                if (func.modifiers != null)
+                    func.modifiers.forEach(m -> code.append(m).append(" "));
+                code.append("fun ").append(func.name).append("(");
+                if (func.params != null) {
+                    for (int i = 0; i < func.params.size(); i++) {
+                        if (i > 0)
+                            code.append(", ");
+                        code.append(func.params.get(i).toString());
+                    }
                 }
+                code.append(")");
+                if (func.returnType != null)
+                    code.append(": ").append(func.returnType);
             }
-            code.append(")");
-            if (func.returnType != null)
-                code.append(": ").append(func.returnType);
-
-        } else if (decl instanceof FieldDecl field) {
-            if (field.visibility != null)
-                code.append(field.visibility).append(" ");
-            if (field._static)
-                code.append("static ");
-            code.append(field.declType.name().toLowerCase()).append(" ").append(field.name);
-            if (field.type != null && !field.type.name.equals("none"))
-                code.append(": ").append(field.type);
-            else if (field.init != null)
-                code.append(" = ").append(field.init);
-
-        } else if (decl instanceof ParamDecl param) {
-            code.append("(parameter) ").append(param.name);
-            if (param.type != null)
-                code.append(": ").append(param.type);
-
-        } else if (decl instanceof ClassDecl cls) {
-            if (cls.visibility != null)
-                code.append(cls.visibility).append(" ");
-            if (cls.isAbstract)
-                code.append("abstract ");
-            code.append("class ").append(cls.name);
-            if (!cls.typeParams.isEmpty())
-                code.append("<").append(cls.typeParams.stream().map(Object::toString).collect(Collectors.joining(", "))).append(">");
-            if (cls.superClass != null)
-                code.append(" : ").append(cls.superClass);
-            if (cls.members != null) {
-                for (Declaration member : cls.members) {
-                    if (member instanceof ConstructorDecl ctor) {
-                        code.append("\n\nconstructor(");
-                        if (ctor.params != null) {
-                            for (int i = 0; i < ctor.params.size(); i++) {
-                                if (i > 0)
-                                    code.append(", ");
-                                code.append(ctor.params.get(i).toString());
+            case FieldDecl field -> {
+                if (field.visibility != null)
+                    code.append(field.visibility).append(" ");
+                if (field._static)
+                    code.append("static ");
+                code.append(field.declType.name().toLowerCase()).append(" ").append(field.name);
+                if (field.type != null && !field.type.name.equals("none"))
+                    code.append(": ").append(field.type);
+                else if (field.init != null)
+                    code.append(" = ").append(field.init);
+            }
+            case ParamDecl param -> {
+                code.append("(parameter) ").append(param.name);
+                if (param.type != null)
+                    code.append(": ").append(param.type);
+            }
+            case ClassDecl cls -> {
+                if (cls.visibility != null)
+                    code.append(cls.visibility).append(" ");
+                if (cls.isAbstract)
+                    code.append("abstract ");
+                code.append("class ").append(cls.name);
+                if (!cls.typeParams.isEmpty())
+                    code.append("<").append(cls.typeParams.stream().map(Object::toString).collect(Collectors.joining(", "))).append(">");
+                if (cls.superClass != null)
+                    code.append(" : ").append(cls.superClass);
+                if (cls.members != null) {
+                    for (Declaration member : cls.members) {
+                        if (member instanceof ConstructorDecl ctor) {
+                            code.append("\n\nconstructor(");
+                            if (ctor.params != null) {
+                                for (int i = 0; i < ctor.params.size(); i++) {
+                                    if (i > 0)
+                                        code.append(", ");
+                                    code.append(ctor.params.get(i).toString());
+                                }
                             }
+                            code.append(")");
                         }
-                        code.append(")");
                     }
                 }
             }
-
-        } else if (decl instanceof RecordDecl rec) {
-            if (rec.visibility != null)
-                code.append(rec.visibility).append(" ");
-            code.append("record ").append(rec.name);
-
-        } else if (decl instanceof InterfaceDecl iface) {
-            if (iface.visibility != null)
-                code.append(iface.visibility).append(" ");
-            code.append("trait ").append(iface.name);
-
-        } else if (decl instanceof ConstructorDecl ctor) {
-            if (ctor.visibility != null)
-                code.append(ctor.visibility).append(" ");
-            code.append("constructor(");
-            if (ctor.params != null) {
-                for (int i = 0; i < ctor.params.size(); i++) {
-                    if (i > 0)
-                        code.append(", ");
-                    code.append(ctor.params.get(i).toString());
-                }
+            case RecordDecl rec -> {
+                if (rec.visibility != null)
+                    code.append(rec.visibility).append(" ");
+                code.append("record ").append(rec.name);
             }
-            code.append(")");
-
-        } else if (decl instanceof Import imp) {
-            return "**import** `" + imp.path + "`";
-
-        } else {
-            String raw = decl.toString();
-            if (raw.length() > 300)
-                raw = raw.substring(0, 300) + "\n// ...";
-            code.append(raw);
+            case InterfaceDecl iface -> {
+                if (iface.visibility != null)
+                    code.append(iface.visibility).append(" ");
+                code.append("trait ").append(iface.name);
+            }
+            case ConstructorDecl ctor -> {
+                if (ctor.visibility != null)
+                    code.append(ctor.visibility).append(" ");
+                code.append("constructor(");
+                if (ctor.params != null) {
+                    for (int i = 0; i < ctor.params.size(); i++) {
+                        if (i > 0)
+                            code.append(", ");
+                        code.append(ctor.params.get(i).toString());
+                    }
+                }
+                code.append(")");
+            }
+            case Import imp -> {
+                return "**import** `" + imp.path + "`";
+            }
+            default -> {
+                String raw = decl.toString();
+                if (raw.length() > 300)
+                    raw = raw.substring(0, 300) + "\n// ...";
+                code.append(raw);
+            }
         }
 
         return "```aurora\n" + code + "\n```";

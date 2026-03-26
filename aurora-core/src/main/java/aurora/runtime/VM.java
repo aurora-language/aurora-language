@@ -473,9 +473,6 @@ public class VM {
                         stack.push(constant);
                         break;
                     }
-                    case PRINT: {
-                        throw new RuntimeException("Debug PRINT Opcode disabled");
-                    }
                     case TRUE:
                         stack.push(ArBool.TRUE);
                         break;

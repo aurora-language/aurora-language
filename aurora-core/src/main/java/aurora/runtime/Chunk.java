@@ -42,6 +42,26 @@ public class Chunk {
         this.count = 0;
     }
 
+    public void write(OpCode op, int line, int column) {
+        if (count >= code.length) {
+            int oldCapacity = code.length;
+            int newCapacity = oldCapacity * 2;
+            int[] newCode = new int[newCapacity];
+            int[] newLines = new int[newCapacity];
+            int[] newColumns = new int[newCapacity];
+            System.arraycopy(code, 0, newCode, 0, oldCapacity);
+            System.arraycopy(lines, 0, newLines, 0, oldCapacity);
+            System.arraycopy(columns, 0, newColumns, 0, oldCapacity);
+            code = newCode;
+            lines = newLines;
+            columns = newColumns;
+        }
+        code[count] = op.ordinal();
+        lines[count] = line;
+        columns[count] = column;
+        count++;
+    }
+
     public void write(int byteCode, int line, int column) {
         if (count >= code.length) {
             int oldCapacity = code.length;

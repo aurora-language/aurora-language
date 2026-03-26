@@ -3,9 +3,11 @@ namespace Spectrum
 use Spectrum.App.Application
 use Spectrum.App.AppConfig
 
-api Spectrum {
+class Spectrum {
     /**
      * Creates a new application and context
      */
-    fun createApplication(windowName: string = "Spectrum Application", config: AppConfig) -> Application
+    fun createApplication(windowName: string = "Spectrum Application", config: AppConfig) -> Application {
+        
+    }
 }

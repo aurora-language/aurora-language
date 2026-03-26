@@ -1,6 +1,7 @@
 package aurora.analyzer;
 
 import aurora.parser.SourceLocation;
+import org.jetbrains.annotations.NotNull;
 
 public record AuroraDiagnostic(SourceLocation location, String message, AuroraDiagnostic.Severity severity, String source) {
     public enum Severity {
@@ -21,12 +22,12 @@ public record AuroraDiagnostic(SourceLocation location, String message, AuroraDi
     }
 
     @Override
-    public String toString() {
+    public @NotNull String toString() {
         return "[" + severity + "] " + source + ": " + message
                 + (location != null ? " @ " + location : "");
     }
 
-    public static String formatDiagnostic(aurora.analyzer.AuroraDiagnostic d, String sourceCode) {
+    public static String formatDiagnostic(AuroraDiagnostic d, String sourceCode) {
         final String RESET = "\u001B[0m";
         final String RED   = "\u001B[31m";
         final String GOLD  = "\u001B[33m";
@@ -68,7 +69,7 @@ public record AuroraDiagnostic(SourceLocation location, String message, AuroraDi
         }
 
         int caretLen = (endCol >= col) ? (endCol - col + 1) : 1;
-        sb.append(RED).append(BOLD).append("^".repeat(caretLen)).append(RESET).append("\n");
+        sb.append(RED).append(BOLD).repeat("^", caretLen).append(RESET).append("\n");
 
         return sb.toString();
     }
