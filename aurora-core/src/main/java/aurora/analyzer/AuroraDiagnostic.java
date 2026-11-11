@@ -43,12 +43,12 @@ public record AuroraDiagnostic(SourceLocation location, String message, AuroraDi
         if (d.location() == null) return sb.toString();
 
         int line   = d.location().line();
-        int col    = d.location().column();    // 1-indexed
-        int endCol = d.location().endColumn(); // 1-indexed, inclusive
+        int col    = d.location().column();    // 0-indexed Unicode code points
+        int endCol = d.location().endColumn(); // exclusive
 
         // "  --> file:line:col"
         sb.append(CYAN).append("  --> ").append(RESET)
-                .append(d.location().sourceName()).append(":").append(line).append(":").append(col).append("\n");
+                .append(d.location().sourceName()).append(":").append(line).append(":").append(col + 1).append("\n");
 
         if (sourceCode == null) return sb.toString();
 
@@ -63,12 +63,13 @@ public record AuroraDiagnostic(SourceLocation location, String message, AuroraDi
         sb.append(CYAN).append(lineNum).append(" | ").append(RESET).append(srcLine).append("\n");
         sb.append(CYAN).append(padding).append(" | ").append(RESET);
 
-        int startIdx = col - 1;
+        int codePoints = srcLine.codePointCount(0, srcLine.length());
+        int startIdx = srcLine.offsetByCodePoints(0, Math.min(Math.max(0, col), codePoints));
         for (int i = 0; i < startIdx && i < srcLine.length(); i++) {
             sb.append(srcLine.charAt(i) == '\t' ? '\t' : ' ');
         }
 
-        int caretLen = (endCol >= col) ? (endCol - col + 1) : 1;
+        int caretLen = Math.max(1, (d.location().endLine() > line ? codePoints : endCol) - col);
         sb.append(RED).append(BOLD).repeat("^", caretLen).append(RESET).append("\n");
 
         return sb.toString();

@@ -47,51 +47,14 @@ public final class Main implements Runnable {
      * with ANSI colors, source location arrow, line snippet, and ^^^ pointer.
      */
     static String formatDiagnostic(aurora.analyzer.AuroraDiagnostic d, String sourceCode) {
-        final String RESET = "\u001B[0m";
-        final String RED   = "\u001B[31m";
-        final String BOLD  = "\u001B[1m";
-        final String CYAN  = "\u001B[36m";
-
-        StringBuilder sb = new StringBuilder();
-
-        // "error: <message>"
-        sb.append(RED).append(BOLD).append(d.severity()).append(RESET)
-                .append(BOLD).append("[type]: ").append(d.message()).append(RESET).append("\n");
-
-        if (d.location() == null) return sb.toString();
-
-        int line   = d.location().line();
-        int col    = d.location().column();    // 1-indexed
-        int endCol = d.location().endColumn(); // 1-indexed, inclusive
-
-        // "  --> file:line:col"
-        sb.append(CYAN).append("  --> ").append(RESET)
-                .append(d.location().sourceName()).append(":").append(line).append(":").append(col).append("\n");
-
-        if (sourceCode == null) return sb.toString();
-
-        String[] lines = sourceCode.split("\r?\n", -1);
-        if (line < 1 || line > lines.length) return sb.toString();
-
-        String srcLine   = lines[line - 1];
-        String lineNum   = String.valueOf(line);
-        String padding   = " ".repeat(lineNum.length());
-
-        sb.append(CYAN).append(padding).append(" |").append(RESET).append("\n");
-        sb.append(CYAN).append(lineNum).append(" | ").append(RESET).append(srcLine).append("\n");
-        sb.append(CYAN).append(padding).append(" | ").append(RESET);
-
-        // スペースで col-1 文字分パディング（タブはそのまま保持）
-        int startIdx = col - 1;
-        for (int i = 0; i < startIdx && i < srcLine.length(); i++) {
-            sb.append(srcLine.charAt(i) == '\t' ? '\t' : ' ');
+        if (d.location() != null && d.location().sourceName() != null) {
+            try {
+                String name = d.location().sourceName();
+                Path path = name.startsWith("file:") ? Path.of(java.net.URI.create(name)) : Path.of(name);
+                if (Files.isRegularFile(path)) sourceCode = Files.readString(path, StandardCharsets.UTF_8);
+            } catch (IOException | IllegalArgumentException ignored) { }
         }
-
-        // ^^^ の長さ: endCol - col + 1、最低1
-        int caretLen = (endCol >= col) ? (endCol - col + 1) : 1;
-        sb.append(RED).append(BOLD).append("^".repeat(caretLen)).append(RESET).append("\n");
-
-        return sb.toString();
+        return AuroraDiagnostic.formatDiagnostic(d, sourceCode);
     }
 
     /**
@@ -371,6 +334,17 @@ public final class Main implements Runnable {
         @CommandLine.Option(names = { "-o", "--output" }, description = "Output file")
         private Path outputFile;
 
+        enum Target { vm, jvm }
+
+        @CommandLine.Option(names = "--target", defaultValue = "vm", description = "Compilation target: ${COMPLETION-CANDIDATES}")
+        private Target target;
+
+        @CommandLine.Option(names = "--project-root", description = "Module search root for --target jvm (default: current directory)")
+        private Path projectRoot;
+
+        @CommandLine.Option(names = "--class-name", defaultValue = "AuroraMain", description = "Entry class for --target jvm")
+        private String className;
+
         /** Enables verbose output for detailed error reporting. */
         @CommandLine.Option(names = { "-v", "--verbose" }, description = "Verbose output")
         private boolean verbose;
@@ -386,6 +360,15 @@ public final class Main implements Runnable {
                 String code = Files.readString(sourceFile, StandardCharsets.UTF_8);
                 ModuleResolver modules = new ModuleResolver();
                 modules.setProjectRoot(Paths.get("."));
+
+                if (target == Target.jvm) {
+                    if (projectRoot != null) modules.setProjectRoot(projectRoot);
+                    Path output = outputFile != null ? outputFile : Paths.get("build/aurora-jvm");
+                    Path compiled = new aurora.compiler.jvm.JvmCompiler().compile(
+                            code, sourceFile.toString(), modules, output, className);
+                    System.out.println("Compiled JVM class: " + compiled);
+                    return 0;
+                }
 
                 long parseStart = System.nanoTime();
                 Program program = AuroraParser.parse(code, sourceFile.getFileName().toString(), modules);

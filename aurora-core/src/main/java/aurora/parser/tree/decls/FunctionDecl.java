@@ -33,6 +33,9 @@ public class FunctionDecl extends Declaration {
     /** The return type of the function. */
     public TypeNode returnType;
 
+    /** Distinguishes an explicit -> void annotation from an omitted, inferred return type. */
+    public boolean hasExplicitReturnType;
+
     /** The executable body of the function. */
     public final BlockStmt body;
 
@@ -64,6 +67,7 @@ public class FunctionDecl extends Declaration {
         this.typeParams = typeParams != null ? typeParams : List.of();
         this.params = params;
         this.returnType = returnType;
+        this.hasExplicitReturnType = returnType != null;
         this.body = body;
         this.isExpressionBody = isExpressionBody;
     }

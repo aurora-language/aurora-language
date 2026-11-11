@@ -28,5 +28,6 @@ public class AuroraWorkspaceService implements WorkspaceService {
 
     @Override
     public void didChangeWatchedFiles(DidChangeWatchedFilesParams params) {
+        ((AuroraTextDocumentService) server.getTextDocumentService()).refreshWorkspace();
     }
 }

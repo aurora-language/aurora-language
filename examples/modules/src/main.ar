@@ -1,0 +1,4 @@
+use Aurora.Io
+use math.Calculate
+
+Io::println(answer(20))

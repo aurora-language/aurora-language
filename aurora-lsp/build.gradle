@@ -17,7 +17,7 @@ shadowJar {
     archiveClassifier.set('')
     archiveVersion.set('')
     manifest {
-        attributes('Main-Class': 'aurora.Main')
+        attributes('Main-Class': 'aurora.lsp.AuroraLanguageServer')
     }
 }
 

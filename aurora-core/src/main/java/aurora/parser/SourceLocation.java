@@ -4,16 +4,16 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * Represents a location in a source file.
- * This record stores the file name, line/column ranges, and byte offsets
+ * This record stores the file name, line/column ranges, and Unicode code-point offsets
  * to precisely locate a fragment of Aurora source code.
  *
  * @param sourceName  The name or path of the source file.
  * @param line        The starting line number (1-indexed).
- * @param column      The starting column number (1-indexed).
+ * @param column      The starting column number (0-indexed, in Unicode code points).
  * @param endLine     The ending line number (inclusive).
- * @param endColumn   The ending column number (inclusive).
- * @param startOffset The zero-based starting byte offset in the file.
- * @param endOffset   The zero-based ending byte offset in the file.
+ * @param endColumn   The ending column number (exclusive, in Unicode code points).
+ * @param startOffset The zero-based starting Unicode code-point offset in the file.
+ * @param endOffset   The exclusive ending Unicode code-point offset in the file.
  */
 public record SourceLocation(String sourceName, int line, int column, int endLine, int endColumn, int startOffset, int endOffset) {
     /**
@@ -34,7 +34,7 @@ public record SourceLocation(String sourceName, int line, int column, int endLin
     }
 
     /**
-     * Calculates the length of the source fragment in bytes.
+     * Calculates the length of the source fragment in Unicode code points.
      *
      * @return The difference between endOffset and startOffset.
      */

@@ -228,6 +228,7 @@ public class SemanticTokenVisitor {
     private void classifyIdentifier(Token tok, List<Token> allTokens, int i) {
         int line   = tok.getLine();
         int col    = tok.getCharPositionInLine();
+        int utf16Col = SourceCoordinates.toUtf16(source, line, col);
         String text = tok.getText();
         int length  = text.length();
 
@@ -235,7 +236,7 @@ public class SemanticTokenVisitor {
         String key = line + ":" + col;
         if (astHints.containsKey(key)) {
             int[] hint = astHints.get(key);
-            tokens.add(new SemanticToken(line - 1, col, length, hint[0], hint[1]));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, hint[0], hint[1]));
             return;
         }
 
@@ -248,13 +249,13 @@ public class SemanticTokenVisitor {
         // declaration name after class/trait/record/enum
         if (prevType == AuroraLexer.CLASS || prevType == AuroraLexer.TRAIT
                 || prevType == AuroraLexer.RECORD || prevType == AuroraLexer.ENUM) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_CLASS, MOD_DECLARATION));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_CLASS, MOD_DECLARATION));
             return;
         }
 
         // declaration name after fun
         if (prevType == AuroraLexer.FUN) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_FUNCTION, MOD_DECLARATION));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_FUNCTION, MOD_DECLARATION));
             return;
         }
 
@@ -266,32 +267,32 @@ public class SemanticTokenVisitor {
         // namespace/use statement segments
         if (prevType == AuroraLexer.PACKAGE
                 || (prevType == AuroraLexer.DOT && isInsideNamespaceStatement(allTokens, i))) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_TYPE, 0));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_TYPE, 0));
             return;
         }
 
         if (prevType == AuroraLexer.USING
                 || (prevType == AuroraLexer.DOT && isInsideUseStatement(allTokens, i))) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_TYPE, 0));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_TYPE, 0));
             return;
         }
 
         // type annotation after colon (uppercase = type name, lowercase = param name)
         if (prevType == AuroraLexer.COLON && Character.isUpperCase(text.charAt(0))) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_TYPE, 0));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_TYPE, 0));
             return;
         }
 
         // return type after ->
         if (prevType == AuroraLexer.ARROW && Character.isUpperCase(text.charAt(0))) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_TYPE, 0));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_TYPE, 0));
             return;
         }
 
         // generic type argument after < or , when inside generic brackets
         if ((prevType == AuroraLexer.LT || prevType == AuroraLexer.COMMA)
                 && isInsideGenericArgs(allTokens, i)) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_TYPE, 0));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_TYPE, 0));
             return;
         }
 
@@ -300,22 +301,22 @@ public class SemanticTokenVisitor {
                 || prevType == AuroraLexer.COLON_COLON) {
             // treat as function call if followed by ( or generic < (e.g. obj.method<T>(...))
             if (nextType == AuroraLexer.LPAREN || nextType == AuroraLexer.LT) {
-                tokens.add(new SemanticToken(line - 1, col, length, TYPE_FUNCTION, 0));
+                tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_FUNCTION, 0));
             } else {
-                tokens.add(new SemanticToken(line - 1, col, length, TYPE_PROPERTY, 0));
+                tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_PROPERTY, 0));
             }
             return;
         }
 
         // variable declaration after val (readonly)
         if (prevType == AuroraLexer.VAL) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_VARIABLE, MOD_DECLARATION | MOD_READONLY));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_VARIABLE, MOD_DECLARATION | MOD_READONLY));
             return;
         }
 
         // variable declaration after var
         if (prevType == AuroraLexer.VAR) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_VARIABLE, MOD_DECLARATION));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_VARIABLE, MOD_DECLARATION));
             return;
         }
 
@@ -324,9 +325,9 @@ public class SemanticTokenVisitor {
                 || prevType == AuroraLexer.UNTIL || prevType == AuroraLexer.RETURN
                 || prevType == AuroraLexer.THROW || prevType == AuroraLexer.ELSEIF) {
             if (Character.isUpperCase(text.charAt(0))) {
-                tokens.add(new SemanticToken(line - 1, col, length, TYPE_CLASS, 0));
+                tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_CLASS, 0));
             } else {
-                tokens.add(new SemanticToken(line - 1, col, length, TYPE_VARIABLE, 0));
+                tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_VARIABLE, 0));
             }
             return;
         }
@@ -334,21 +335,21 @@ public class SemanticTokenVisitor {
         // call expression: identifier followed by ( or generic
         if (nextType == AuroraLexer.LPAREN || nextType == AuroraLexer.LT) {
             if (Character.isUpperCase(text.charAt(0))) {
-                tokens.add(new SemanticToken(line - 1, col, length, TYPE_CLASS, 0));
+                tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_CLASS, 0));
             } else {
-                tokens.add(new SemanticToken(line - 1, col, length, TYPE_FUNCTION, 0));
+                tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_FUNCTION, 0));
             }
             return;
         }
 
         // uppercase identifier = type reference
         if (Character.isUpperCase(text.charAt(0))) {
-            tokens.add(new SemanticToken(line - 1, col, length, TYPE_CLASS, 0));
+            tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_CLASS, 0));
             return;
         }
 
         // fallback: variable reference (no readonly modifier — declarations already handled above)
-        tokens.add(new SemanticToken(line - 1, col, length, TYPE_VARIABLE, 0));
+        tokens.add(new SemanticToken(line - 1, utf16Col, length, TYPE_VARIABLE, 0));
     }
 
     /**

@@ -1,5 +1,26 @@
 # Aurora VM & Language Implementation Tasks
 
+## JVM-first toolchain
+- [x] Initial JVM class-file backend (Java 21 compiler API; primitive functions and control flow).
+- [x] Standalone LSP JAR and packaged toolchain smoke tests.
+- [x] JVM: function module linking with scoped names, visibility, transitive dependencies, and import diagnostics.
+- [ ] JVM: classes, records, enums, imported globals/initializers, and import aliases.
+- [x] JVM: array literals, indexing, length, array parameters/returns, and for-in loops.
+- [x] JVM: single-value if expressions embedded in expressions.
+- [x] JVM: map backend compile errors to Aurora source locations.
+- [ ] JVM: map runtime stack traces to Aurora source lines.
+- [ ] JVM: nullable types, generics, lambdas, and async.
+- [x] JVM: initialized top-level val/var, global access from functions, duplicate declaration errors.
+- [x] JVM: int range for-in and repeat-until, including break/continue.
+- [x] JVM: returned if expressions and assignment precedence.
+- [ ] JVM: multi-statement value branches and definite initialization analysis.
+- [x] Shared inference: preserve explicitly declared void return types.
+- [x] LSP: cross-file definition URIs, workspace root, and unsaved module buffers.
+- [x] LSP: UTF-16 positions for definitions, diagnostics, and semantic tokens.
+- [ ] LSP: multiple workspace roots and full import-alias resolution.
+
+JVM is the initial execution target. Rust VM migration items below are deferred.
+
 ## Phase 2: Control Flow & Advanced Types
 - [x] Complete `throw` support (Compiler -> VM emission).
   - ⚠️ `visitThrowStmt` is empty in Compiler.java. `THROW` opcode exists in VM but is never emitted.
@@ -43,7 +64,8 @@
 - [x] LSP: Semantic Highlighting (`SemanticTokenVisitor` implemented).
 - [x] LSP: Diagnostics / `publishDiagnostics` implemented.
 - [ ] LSP: Go to Definition / Find References.
-  - ⚠️ `definition()` is implemented but cross-file reference resolution is incomplete.
+  - Direct imported declarations and their members now use the target source URI.
+  - Find references, full alias handling, and inheritance-aware definition lookup remain.
 - [ ] LSP: Rename refactoring support.
 - [ ] LSP: Semantic Highlighting refinements (type variables, constants).
 - [ ] VSCode: Debugger Integration (DAP - Debug Adapter Protocol).
@@ -64,7 +86,7 @@
 - [x] Compiler: `visitTryStmt` and `visitTryStmtCatch` are empty — try/catch blocks are not compiled.
 - [x] TypeChecker: `visitThrowStmt` calls `inherits(throwable, "")` with an empty string — Throwable check never works.
 - [ ] VM: Improve error reporting for ClassCastException in `as` operator.
-- [ ] Refactor: `NodeFinder` is duplicated across `aurora.lsp` and `aurora.analyzer` packages.
+- [x] Refactor: share `NodeFinder` traversal across `aurora.lsp` and `aurora.analyzer` packages.
 - [ ] TypeChecker: Output error `Thrown type 'RuntimeError' must inherit from Throwable` for failing to resolve RuntimeError inheritance
 
 ## Phase 9: Language Design Improvements

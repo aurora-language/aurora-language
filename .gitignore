@@ -39,3 +39,6 @@ test/
 
 ### Mac OS ###
 .DS_Store
+### Python integration tests ###
+__pycache__/
+*.pyc

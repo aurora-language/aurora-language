@@ -45,14 +45,36 @@ public class ModuleResolver {
     private final Map<String, Optional<Program>> moduleCache = new ConcurrentHashMap<>();
 
     /** The project root directory, used to resolve relative imports. */
+    private final Map<Path, String> openSources = new ConcurrentHashMap<>();
+
     volatile Path projectRoot;
 
     public void setProjectRoot(Path root) {
-        this.projectRoot = root;
+        this.projectRoot = root == null ? null : root.toAbsolutePath().normalize();
+        moduleCache.clear();
     }
 
     public Path getProjectRoot() {
         return projectRoot;
+    }
+
+    /** Keep unsaved editor buffers available to imported-module analysis. */
+    public void updateSource(Path file, String source) {
+        openSources.put(file.toAbsolutePath().normalize(), source);
+        invalidateAll();
+    }
+
+    public void closeSource(Path file) {
+        openSources.remove(file.toAbsolutePath().normalize());
+        invalidateAll();
+    }
+
+    public void invalidateAll() {
+        moduleCache.clear();
+    }
+
+    private boolean sourceExists(Path file) {
+        return openSources.containsKey(file.toAbsolutePath().normalize()) || Files.isRegularFile(file);
     }
 
     /** Invalidate a cached module when its source file changes. */
@@ -163,6 +185,17 @@ public class ModuleResolver {
         return result;
     }
 
+    public record ModuleSource(Path file, String text) {}
+
+    /** Resolve the same disk or editor source used by module analysis. */
+    public ModuleSource findSource(String importPath) throws IOException {
+        Path file = resolveFile(importPath);
+        if (file == null) return null;
+        file = file.toAbsolutePath().normalize();
+        String source = openSources.get(file);
+        return new ModuleSource(file, source != null ? source : Files.readString(file));
+    }
+
     /**
      * Load and cache a module by its import path string (e.g. "Aurora.Io").
      * Returns null if the file doesn't exist or fails to parse.
@@ -176,14 +209,15 @@ public class ModuleResolver {
         moduleCache.put(importPath, Optional.empty());
 
         Path file = resolveFile(importPath);
-        if (file == null || !Files.exists(file)) {
+        if (file == null || !sourceExists(file)) {
             System.getLogger("aurora.analyzer").log(System.Logger.Level.DEBUG,
                     () -> String.format("  ModuleResolver: cannot find file for import '%s'", importPath));
             return null;
         }
 
         try {
-            String src = Files.readString(file);
+            String src = openSources.get(file.toAbsolutePath().normalize());
+            if (src == null) src = Files.readString(file);
             System.getLogger("aurora.analyzer").log(System.Logger.Level.DEBUG,
                     () -> String.format("  ModuleResolver: loading '%s' from %s", importPath, file));
             BaseErrorListener errs = new BaseErrorListener();
@@ -215,17 +249,17 @@ public class ModuleResolver {
         // Standard lib heuristic: first segment uppercase → aurora/lib/<segments>.ar
         String relative = String.join("/", parts) + ".ar";
         Path stdLib = projectRoot.resolve("aurora/lib/" + relative);
-        if (Files.exists(stdLib))
+        if (sourceExists(stdLib))
             return stdLib;
 
         // Try project-relative path
         Path projectRel = projectRoot.resolve(relative);
-        if (Files.exists(projectRel))
+        if (sourceExists(projectRel))
             return projectRel;
 
         // Try src/ subfolder
         Path srcRel = projectRoot.resolve("src/" + relative);
-        if (Files.exists(srcRel))
+        if (sourceExists(srcRel))
             return srcRel;
 
         return null;

@@ -1,0 +1,18 @@
+use Aurora.Io
+
+fun sum(values: int[]) -> int {
+    var result: int = 0
+    for value in values {
+        result += value
+    }
+    return result
+}
+
+fun main() -> void {
+    val values: int[] = [1, 2, 3]
+    values[1] = 5
+    val bonus: int = if values.length > 2 { 10 } else { 0 }
+    Io::println(sum(values) + bonus)
+}
+
+main()

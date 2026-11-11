@@ -740,7 +740,10 @@ public class TypeChecker implements NodeVisitor<TypeNode> {
     public TypeNode visitBinaryExpr(BinaryExpr expr) {
         TypeNode left  = visitExpr(expr.left);
         TypeNode right = visitExpr(expr.right);
-        if (expr.op == BinaryOperator.IN) return new TypeNode(expr.loc, "bool");
+        if (switch (expr.op) {
+            case IN, EQ, NEQ, LT, LE, GT, GE, AND, OR -> true;
+            default -> false;
+        }) return new TypeNode(expr.loc, "bool");
         if (expr.op == BinaryOperator.ASSIGN) {
             if (!isAssignable(left, right))
                 reportError(expr, "Cannot assign type '" + right + "' to '" + left + "'");
@@ -785,6 +788,7 @@ public class TypeChecker implements NodeVisitor<TypeNode> {
                     if (bare.member.equals(m.name)) { d = m; break; }
                 }
             }
+            if (d == null && modules != null) d = modules.resolveFromImports(currentProgram, bare.member);
             if (d instanceof ClassDecl || d instanceof RecordDecl)
                 return new TypeNode(expr.loc, bare.member);
             if (d instanceof FunctionDecl fn) {
@@ -849,7 +853,10 @@ public class TypeChecker implements NodeVisitor<TypeNode> {
         return member != null ? typeOfMember(member) : ANY;
     }
 
-    @Override public TypeNode visitUnaryExpr(UnaryExpr expr)   { return ANY; }
+    @Override public TypeNode visitUnaryExpr(UnaryExpr expr) {
+        TypeNode operand = visitExpr(expr.operand);
+        return expr.op == aurora.parser.tree.util.UnaryOperator.NOT ? new TypeNode(expr.loc, "bool") : operand;
+    }
     @Override public TypeNode visitLambdaExpr(LambdaExpr expr) { return ANY; }
 
     @Override

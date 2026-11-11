@@ -1,0 +1,4 @@
+namespace math
+use math.Double
+
+pub fun answer(value: int) -> int => twice(value) + 2

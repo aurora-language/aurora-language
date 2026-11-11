@@ -30,8 +30,19 @@ public class AuroraLanguageServer implements LanguageServer, LanguageClientAware
         this.workspaceService = new AuroraWorkspaceService(this);
     }
 
+    /** Starts a standalone stdio server. stdout is reserved for JSON-RPC. */
+    public static void main(String[] args) throws Exception {
+        AuroraLanguageServer server = new AuroraLanguageServer();
+        var launcher = org.eclipse.lsp4j.launch.LSPLauncher.createServerLauncher(server, System.in, System.out);
+        server.connect(launcher.getRemoteProxy());
+        launcher.startListening().get();
+    }
+
     @Override
     public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
+        String rootUri = params.getWorkspaceFolders() != null && !params.getWorkspaceFolders().isEmpty()
+                ? params.getWorkspaceFolders().getFirst().getUri() : params.getRootUri();
+        if (rootUri != null) textDocumentService.setWorkspaceRoot(rootUri);
         ServerCapabilities capabilities = new ServerCapabilities();
         capabilities.setTextDocumentSync(TextDocumentSyncKind.Full);
 

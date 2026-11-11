@@ -158,7 +158,7 @@ public final class TypeInferenceEngine {
      */
     public TypeNode getReturnType(FunctionDecl decl) {
         TypeNode declared = decl.returnType;
-        if (declared != null && !isVoid(declared)) return declared;
+        if (declared != null && (decl.hasExplicitReturnType || !isVoid(declared))) return declared;
         return inferredReturnTypes.getOrDefault(decl, VOID);
     }
 
@@ -384,14 +384,15 @@ public final class TypeInferenceEngine {
         }
 
         TypeNode declared = decl.returnType;
-        boolean hasExplicitNonVoid = declared != null && !isVoid(declared);
+        boolean hasExplicitType = declared != null && decl.hasExplicitReturnType;
 
         TypeNode outer = currentFunctionReturnType;
 
-        if (hasExplicitNonVoid) {
+        if (hasExplicitType) {
             currentFunctionReturnType = declared;
             // Visit body – use FUNCTION context so trailing exprs are typed, not voided.
             visitBlock(decl.body, BlockContext.FUNCTION);
+            if (isVoid(declared)) decl.body.returnType = declared;
         } else {
             // Mark as in-progress before visiting to handle recursive self-calls.
             inferredReturnTypes.put(decl, IN_PROGRESS);
@@ -729,7 +730,7 @@ public final class TypeInferenceEngine {
      */
     private TypeNode resolvedReturnType(FunctionDecl f) {
         TypeNode declared = f.returnType;
-        if (declared != null && !isVoid(declared)) return declared;
+        if (declared != null && (f.hasExplicitReturnType || !isVoid(declared))) return declared;
         TypeNode inferred = inferredReturnTypes.get(f);
         // IN_PROGRESS → signal recursive call to caller
         if (inferred != null) return inferred;

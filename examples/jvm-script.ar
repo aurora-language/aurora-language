@@ -1,0 +1,21 @@
+use Aurora.Io
+
+val limit = 5
+var total: int = 0
+
+fun add(value: int) -> void {
+    total += value
+}
+
+for value in 1 ..= limit {
+    add(value)
+}
+
+val large: bool = total >= 10
+Io::println(if large { total } else { 0 })
+
+repeat {
+    total -= 1
+} until total <= 12
+
+Io::println(total)

@@ -35,8 +35,6 @@ public class AuroraTextDocumentService implements TextDocumentService {
     /** The parent language server instance. */
     private final AuroraLanguageServer server;
 
-    private final Map<String, List<Diagnostic>> diagnosticsCache = new ConcurrentHashMap<>();
-
     /** Sentinel value representing a verified lack of hover information for a position. */
     private static final Hover EMPTY_HOVER = new Hover(new MarkupContent(MarkupKind.MARKDOWN, ""));
 
@@ -57,6 +55,60 @@ public class AuroraTextDocumentService implements TextDocumentService {
         this.server = server;
     }
 
+    void setWorkspaceRoot(String uri) {
+        Path root = filePath(uri);
+        if (root != null) moduleResolver.setProjectRoot(root);
+    }
+
+    private static Path filePath(String uri) {
+        try {
+            URI parsed = URI.create(uri);
+            if (!"file".equalsIgnoreCase(parsed.getScheme())) return null;
+            return Paths.get(parsed).toAbsolutePath().normalize();
+        } catch (IllegalArgumentException e) { return null; }
+    }
+
+    private void updateModuleSource(String uri, String text) {
+        Path file = filePath(uri);
+        if (file != null) moduleResolver.updateSource(file, text);
+    }
+
+    private void revalidateDependents(String changedUri) {
+        hoverCache.clear();
+        sourceCache.forEach((uri, text) -> {
+            if (!uri.equals(changedUri)) validateDocument(uri, text);
+        });
+    }
+
+    void refreshWorkspace() {
+        moduleResolver.invalidateAll();
+        revalidateDependents(null);
+    }
+
+    private String sourceFor(String uri) {
+        String source = sourceCache.get(uri);
+        if (source != null) return source;
+        Path file = filePath(uri);
+        if (file != null) {
+            try { return java.nio.file.Files.readString(file); }
+            catch (java.io.IOException ignored) { }
+        }
+        return null;
+    }
+
+    private String definitionUri(Node node, String currentUri) {
+        String sourceName = node.loc.sourceName();
+        if (sourceName == null || sourceName.equals("<unknown>") || sourceName.equals(currentUri)) return currentUri;
+        Path file = filePath(sourceName);
+        if (file != null) return file.toUri().toString();
+        try {
+            Path path = Paths.get(sourceName);
+            if (!path.isAbsolute() && moduleResolver.getProjectRoot() != null)
+                path = moduleResolver.getProjectRoot().resolve(path);
+            return path.isAbsolute() ? path.normalize().toUri().toString() : currentUri;
+        } catch (IllegalArgumentException e) { return currentUri; }
+    }
+
     /**
      * Cache: "uri:line:col" → computed Hover (null means already checked, no
      * hover). Use sentinel.
@@ -71,13 +123,10 @@ public class AuroraTextDocumentService implements TextDocumentService {
         initProjectRoot(uri);
         hoverCache.keySet().removeIf(k -> k.startsWith(uri + ":"));
         sourceCache.put(uri, text);
-
-        List<Diagnostic> cached = diagnosticsCache.get(uri);
-        if (cached != null) {
-            server.getClient().publishDiagnostics(new PublishDiagnosticsParams(uri, cached));
-        }
+        updateModuleSource(uri, text);
 
         validateDocument(uri, text);
+        revalidateDependents(uri);
     }
 
     /**
@@ -109,12 +158,15 @@ public class AuroraTextDocumentService implements TextDocumentService {
 
     @Override
     public void didChange(DidChangeTextDocumentParams params) {
-        String text = params.getContentChanges().getFirst().getText();
+        if (params.getContentChanges().isEmpty()) return;
+        String text = params.getContentChanges().getLast().getText();
         String uri = params.getTextDocument().getUri();
         LspLogger.log("didChange: " + uri);
         hoverCache.keySet().removeIf(k -> k.startsWith(uri + ":"));
         sourceCache.put(uri, text);
+        updateModuleSource(uri, text);
         validateDocument(uri, text);
+        revalidateDependents(uri);
     }
 
     @Override
@@ -126,7 +178,11 @@ public class AuroraTextDocumentService implements TextDocumentService {
         String uri = params.getTextDocument().getUri();
         astMap.remove(uri);
         sourceCache.remove(uri);
+        Path closedFile = filePath(uri);
+        if (closedFile != null) moduleResolver.closeSource(closedFile);
+        server.getClient().publishDiagnostics(new PublishDiagnosticsParams(uri, Collections.emptyList()));
         hoverCache.keySet().removeIf(k -> k.startsWith(uri + ":"));
+        revalidateDependents(uri);
     }
 
     @Override
@@ -138,19 +194,18 @@ public class AuroraTextDocumentService implements TextDocumentService {
             return CompletableFuture.completedFuture(Either.forLeft(Collections.emptyList()));
 
         int line = params.getPosition().getLine() + 1;
-        int charPos = params.getPosition().getCharacter();
+        int charPos = SourceCoordinates.toCodePoint(sourceCache.get(uri), line, params.getPosition().getCharacter());
 
         NodeFinder finder = new NodeFinder(line, charPos);
         List<Node> path = finder.findPath(program);
         Node node = (path != null && !path.isEmpty()) ? path.getLast() : null;
 
-        Node decl = SymbolResolver.resolve(node, path);
+        Node decl = SymbolResolver.resolve(node, path, program, moduleResolver);
 
         if (decl != null && decl.loc != null) {
-            Range range = new Range(
-                    new Position(Math.max(0, decl.loc.line() - 1), decl.loc.column()),
-                    new Position(Math.max(0, decl.loc.endLine() - 1), decl.loc.endColumn()));
-            Location location = new Location(uri, range);
+            String targetUri = definitionUri(decl, uri);
+            Range range = SourceCoordinates.range(decl.loc, sourceFor(targetUri));
+            Location location = new Location(targetUri, range);
             return CompletableFuture.completedFuture(Either.forLeft(Collections.singletonList(location)));
         }
 
@@ -164,10 +219,11 @@ public class AuroraTextDocumentService implements TextDocumentService {
         List<CompletionItem> items = new ArrayList<>();
 
         // Add keywords
-        String[] keywords = { "val", "var", "fun", "class", "trait", "record", "enum", "if", "else", "match",
-                "while", "for", "return", "true", "false", "null", "new", "import", "package", "is", "as", "break",
-                "continue", "try", "catch", "finally", "throw", "thread", "inject", "constructor", "self", "super" };
-        for (String kw : keywords) {
+        var vocabulary = aurora.compiler.antlr.AuroraLexer.VOCABULARY;
+        for (int token = 1; token <= vocabulary.getMaxTokenType(); token++) {
+            String literal = vocabulary.getLiteralName(token);
+            if (literal == null || !literal.matches("'[a-z]+'")) continue;
+            String kw = literal.substring(1, literal.length() - 1);
             CompletionItem item = new CompletionItem(kw);
             item.setKind(CompletionItemKind.Keyword);
             items.add(item);
@@ -247,7 +303,7 @@ public class AuroraTextDocumentService implements TextDocumentService {
         Program program = astMap.get(uri);
 
         int line = params.getPosition().getLine() + 1; // LSP 0-based → Aurora 1-based
-        int charPos = params.getPosition().getCharacter();
+        int charPos = SourceCoordinates.toCodePoint(sourceCache.get(uri), line, params.getPosition().getCharacter());
 
         // Fast path: return cached result
         String cacheKey = uri + ":" + line + ":" + charPos;
@@ -405,15 +461,15 @@ public class AuroraTextDocumentService implements TextDocumentService {
 
         if (result.program() != null) {
             astMap.put(uri, result.program());
+        } else {
+            astMap.remove(uri);
         }
 
         LspLogger.log("  analysis done: %d diagnostics", result.diagnostics().size());
 
         List<Diagnostic> lspDiags = result.diagnostics().stream()
-                .map(AuroraTextDocumentService::toLspDiagnostic)
+                .map(this::toLspDiagnostic)
                 .collect(Collectors.toList());
-
-        diagnosticsCache.put(uri, lspDiags);
 
         try {
             server.getClient().publishDiagnostics(new PublishDiagnosticsParams(uri, lspDiags));
@@ -423,7 +479,7 @@ public class AuroraTextDocumentService implements TextDocumentService {
     }
 
     /** Converts an {@link AuroraDiagnostic} to an LSP4J {@link Diagnostic}. */
-    private static Diagnostic toLspDiagnostic(AuroraDiagnostic d) {
+    private Diagnostic toLspDiagnostic(AuroraDiagnostic d) {
         Diagnostic diag = new Diagnostic();
         diag.setSource(d.source());
         diag.setMessage(d.message());
@@ -434,11 +490,7 @@ public class AuroraTextDocumentService implements TextDocumentService {
             default          -> DiagnosticSeverity.Error;
         });
         if (d.location() != null) {
-            int startLine = Math.max(0, d.location().line() - 1);
-            int startCol  = Math.max(0, d.location().column());
-            int endLine   = Math.max(0, d.location().endLine() - 1);
-            int endCol    = Math.max(startCol + 1, d.location().endColumn());
-            diag.setRange(new Range(new Position(startLine, startCol), new Position(endLine, endCol)));
+            diag.setRange(SourceCoordinates.range(d.location(), sourceFor(d.location().sourceName())));
         } else {
             diag.setRange(new Range(new Position(0, 0), new Position(0, 1)));
         }

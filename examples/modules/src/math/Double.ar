@@ -1,0 +1,5 @@
+namespace math
+
+local fun add(a: int, b: int) -> int => a + b
+
+pub fun twice(value: int) -> int => add(value, value)

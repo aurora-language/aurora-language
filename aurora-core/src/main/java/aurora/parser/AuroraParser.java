@@ -289,8 +289,11 @@ public class AuroraParser extends AuroraParserBaseVisitor<Node> {
             }
         }
 
-        return new FunctionDecl(loc(ctx), name, receiverType, vis, mods, typeParams, params,
+        FunctionDecl declaration = new FunctionDecl(loc(ctx), name, receiverType, vis, mods, typeParams, params,
                 retType, body, isExprBody);
+        declaration.hasExplicitReturnType = ctx.ARROW() != null;
+        declaration.nameLoc = loc(ctx.IDENTIFIER());
+        return declaration;
     }
 
     // Helper to get types from expects clause directly
@@ -1391,8 +1394,11 @@ public class AuroraParser extends AuroraParserBaseVisitor<Node> {
     private SourceLocation loc(ParserRuleContext ctx) {
         int startLine = ctx.getStart().getLine();
         int startCol = ctx.getStart().getCharPositionInLine();
-        int endLine = ctx.getStop().getLine();
-        int endCol = ctx.getStop().getCharPositionInLine() + ctx.getStop().getText().length();
+        String[] endLines = ctx.getStop().getText().split("\r?\n", -1);
+        int endLine = ctx.getStop().getLine() + endLines.length - 1;
+        String lastLine = endLines[endLines.length - 1];
+        int endCol = (endLines.length == 1 ? ctx.getStop().getCharPositionInLine() : 0)
+                + lastLine.codePointCount(0, lastLine.length());
 
         return new SourceLocation(sourceName, startLine, startCol, endLine, endCol,
                 ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex() + 1);
@@ -1410,9 +1416,9 @@ public class AuroraParser extends AuroraParserBaseVisitor<Node> {
         String[] lines = text.split("\r?\n", -1);
         if (lines.length > 1) {
             endLine += lines.length - 1;
-            endCol = lines[lines.length - 1].length();
+            endCol = lines[lines.length - 1].codePointCount(0, lines[lines.length - 1].length());
         } else {
-            endCol += text.length();
+            endCol += text.codePointCount(0, text.length());
         }
 
         return new SourceLocation(sourceName, startLine, startCol, endLine, endCol,

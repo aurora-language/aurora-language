@@ -3,7 +3,10 @@ rootProject.name = "aurora"
 include(
         "aurora-lsp",
         "aurora-cli",
-        "aurora-intellij",
         'aurora-core'
 )
 
+// Compiler and LSP builds do not require downloading an IntelliJ distribution.
+if (!providers.gradleProperty("skipIntellij").isPresent()) {
+    include("aurora-intellij")
+}

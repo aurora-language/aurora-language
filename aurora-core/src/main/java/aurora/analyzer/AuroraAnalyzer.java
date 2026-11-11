@@ -79,7 +79,7 @@ public final class AuroraAnalyzer {
                 if (text != null && !text.equals("<EOF>")) {
                     int nlIdx = text.indexOf('\n');
                     String firstLine = nlIdx != -1 ? text.substring(0, nlIdx) : text;
-                    endCol = charPositionInLine + firstLine.length();
+                    endCol = charPositionInLine + firstLine.codePointCount(0, firstLine.length());
                 }
             }
 
